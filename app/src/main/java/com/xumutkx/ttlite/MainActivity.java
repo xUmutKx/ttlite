@@ -1,0 +1,413 @@
+package com.xumutkx.ttlite;
+
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Outline;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.InputType;
+import android.util.Base64;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public class MainActivity extends Activity {
+    static final int BG = 0xFF000000, CARD = 0xFF111111, FG = 0xFFFFFFFF, DIM = 0xFF9AA0A6, ACC = 0xFF00A9E0, WARN = 0xFFFFB300, BAD = 0xFFFF5252;
+
+    Store s;
+    Api api;
+    FrameLayout root;
+    LinearLayout body;
+    TextView status;
+    String capCtx = "", capVal = "", msisdn = "";
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        s = new Store(this);
+        api = new Api(s);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        setContentView(root);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        Checker.schedule(this);
+        if (s.loggedIn()) home(); else login();
+    }
+
+    // ---------- yardımcılar ----------
+    int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    void bg(Runnable r) { new Thread(r).start(); }
+    void ui(Runnable r) { runOnUiThread(r); }
+
+    GradientDrawable rr(int color, int r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
+    TextView tv(String t, int sp, int color, boolean bold) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextSize(sp);
+        v.setTextColor(color);
+        if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return v;
+    }
+
+    LinearLayout col() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+    LinearLayout row() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); return l; }
+
+    LinearLayout.LayoutParams lp(int w, int h, int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
+        p.topMargin = dp(top);
+        return p;
+    }
+
+    LinearLayout card() {
+        LinearLayout k = col();
+        k.setBackground(rr(CARD, 20));
+        k.setPadding(dp(18), dp(16), dp(18), dp(16));
+        k.setLayoutParams(lp(-1, -2, 12));
+        return k;
+    }
+
+    TextView btn(String t) {
+        TextView v = tv(t, 15, 0xFF000000, true);
+        v.setGravity(Gravity.CENTER);
+        v.setBackground(rr(ACC, 26));
+        v.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return v;
+    }
+
+    EditText field(String hint, int type) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(DIM);
+        e.setTextColor(FG);
+        e.setInputType(type);
+        e.setSingleLine(true);
+        e.setBackground(rr(CARD, 14));
+        e.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return e;
+    }
+
+    ImageView logo(int size) {
+        ImageView im = new ImageView(this);
+        im.setImageResource(R.drawable.logo);
+        im.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        final int rad = dp(size / 4);
+        im.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), rad); }
+        });
+        im.setClipToOutline(true);
+        return im;
+    }
+
+    ProgressBar bar(int pct) {
+        ProgressBar b = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        int col = pct >= 90 ? BAD : pct >= 70 ? WARN : ACC;
+        LayerDrawable ld = new LayerDrawable(new Drawable[]{rr(0xFF2A2A2A, 4), new ClipDrawable(rr(col, 4), Gravity.START, ClipDrawable.HORIZONTAL)});
+        ld.setId(0, android.R.id.background);
+        ld.setId(1, android.R.id.progress);
+        b.setProgressDrawable(ld);
+        b.setMax(100);
+        b.setProgress(Math.max(2, pct));
+        b.setLayoutParams(lp(-1, dp(8), 8));
+        return b;
+    }
+
+    static String digits(String v) { return v.replaceAll("[^0-9]", ""); }
+
+    static String norm(String v) {
+        String d = digits(v);
+        if (d.length() == 12 && d.startsWith("90")) d = d.substring(2);
+        if (d.length() == 11 && d.startsWith("0")) d = d.substring(1);
+        return d.length() == 10 && d.startsWith("5") ? d : null;
+    }
+
+    static String cl(String v) { return v == null || v.equals("null") ? "" : v; }
+
+    static String money(String a) {
+        if (a == null || a.isEmpty() || a.equals("null")) return "—";
+        String u = a.toUpperCase(Locale.ROOT);
+        return a.matches(".*[0-9].*") && !u.contains("TL") && !a.contains("₺") ? a + " ₺" : a;
+    }
+
+    // ---------- giriş ----------
+    void login() {
+        root.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        root.addView(sv);
+        LinearLayout c = col();
+        c.setPadding(dp(24), dp(56), dp(24), dp(24));
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        sv.addView(c);
+        c.addView(logo(96));
+        TextView t = tv("TT Lite", 28, FG, true);
+        t.setPadding(0, dp(16), 0, dp(4));
+        c.addView(t);
+        c.addView(tv("Hat numaranla giriş yap", 14, DIM, false));
+
+        final EditText ph = field("Telefon (5xx xxx xx xx)", InputType.TYPE_CLASS_PHONE);
+        c.addView(ph, lp(-1, -2, 32));
+        final ImageView cap = new ImageView(this);
+        cap.setVisibility(View.GONE);
+        c.addView(cap, lp(-1, dp(80), 12));
+        final EditText capIn = field("Görseldeki kod", InputType.TYPE_CLASS_TEXT);
+        capIn.setVisibility(View.GONE);
+        c.addView(capIn, lp(-1, -2, 8));
+        final EditText code = field("SMS kodu", InputType.TYPE_CLASS_NUMBER);
+        code.setVisibility(View.GONE);
+        c.addView(code, lp(-1, -2, 12));
+        final TextView st = tv("", 13, DIM, false);
+        st.setGravity(Gravity.CENTER);
+        c.addView(st, lp(-1, -2, 12));
+        final TextView b1 = btn("Kod gönder");
+        c.addView(b1, lp(-1, -2, 12));
+        final TextView b2 = btn("Giriş yap");
+        b2.setVisibility(View.GONE);
+        c.addView(b2, lp(-1, -2, 12));
+        final TextView b3 = tv("Güvenlik kodu ile dene", 13, ACC, false);
+        b3.setGravity(Gravity.CENTER);
+        b3.setPadding(0, dp(16), 0, dp(8));
+        b3.setVisibility(View.GONE);
+        c.addView(b3, lp(-1, -2, 4));
+
+        b3.setOnClickListener(v -> loadCap(cap, capIn, st));
+        b1.setOnClickListener(v -> {
+            final String m = norm(ph.getText().toString());
+            if (m == null) { st.setText("Numara geçersiz"); return; }
+            msisdn = m;
+            capVal = capIn.getText().toString().trim();
+            st.setText("Gönderiliyor…");
+            bg(() -> {
+                try {
+                    api.sendOtp(m, capCtx, capVal);
+                    ui(() -> {
+                        st.setText("Kod gönderildi");
+                        code.setVisibility(View.VISIBLE);
+                        b2.setVisibility(View.VISIBLE);
+                        b1.setText("Tekrar gönder");
+                    });
+                } catch (Api.Err e) {
+                    ui(() -> {
+                        st.setText(e.getMessage());
+                        if (e.captcha) loadCap(cap, capIn, st); else b3.setVisibility(View.VISIBLE);
+                    });
+                } catch (Exception e) {
+                    ui(() -> st.setText("Bağlantı hatası"));
+                }
+            });
+        });
+        b2.setOnClickListener(v -> {
+            final String otp = digits(code.getText().toString());
+            if (otp.isEmpty()) { st.setText("Kodu gir"); return; }
+            capVal = capIn.getText().toString().trim();
+            st.setText("Giriş yapılıyor…");
+            bg(() -> {
+                try {
+                    api.login(msisdn, otp, capCtx, capVal);
+                    ui(() -> { Checker.schedule(this); home(); });
+                } catch (Api.Err e) {
+                    ui(() -> {
+                        st.setText(e.getMessage());
+                        if (e.captcha) loadCap(cap, capIn, st);
+                    });
+                } catch (Exception e) {
+                    ui(() -> st.setText("Bağlantı hatası"));
+                }
+            });
+        });
+    }
+
+    void loadCap(final ImageView cap, final EditText capIn, final TextView st) {
+        bg(() -> {
+            try {
+                String[] r = api.captcha();
+                capCtx = r[0];
+                byte[] by = Base64.decode(r[1].replaceAll("^data:[^,]*,", ""), Base64.DEFAULT);
+                final Bitmap bm = BitmapFactory.decodeByteArray(by, 0, by.length);
+                ui(() -> {
+                    cap.setImageBitmap(bm);
+                    cap.setVisibility(View.VISIBLE);
+                    capIn.setVisibility(View.VISIBLE);
+                });
+            } catch (Exception e) {
+                ui(() -> st.setText("Güvenlik kodu alınamadı"));
+            }
+        });
+    }
+
+    // ---------- ana sayfa ----------
+    void home() {
+        root.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        root.addView(sv);
+        LinearLayout c = col();
+        c.setPadding(dp(16), dp(12), dp(16), dp(24));
+        sv.addView(c);
+        LinearLayout h = row();
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.addView(logo(40));
+        LinearLayout tt = col();
+        tt.setPadding(dp(12), 0, 0, 0);
+        tt.addView(tv("TT Lite", 20, FG, true));
+        tt.addView(tv("0" + s.get("msisdn"), 12, DIM, false));
+        h.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView rf = tv("Yenile", 14, ACC, true);
+        rf.setPadding(dp(12), dp(8), dp(12), dp(8));
+        rf.setOnClickListener(v -> load());
+        TextView out = tv("Çıkış", 14, DIM, false);
+        out.setPadding(dp(8), dp(8), dp(4), dp(8));
+        out.setOnClickListener(v -> { s.logout(); login(); });
+        h.addView(rf);
+        h.addView(out);
+        c.addView(h);
+        status = tv("", 12, DIM, false);
+        status.setPadding(0, dp(8), 0, dp(4));
+        c.addView(status);
+        body = col();
+        c.addView(body);
+        String snap = s.get("snap");
+        if (!snap.isEmpty()) { try { render(new JSONObject(snap), null); } catch (Exception ignored) { } }
+        load();
+    }
+
+    void load() {
+        if (status != null) status.setText("Güncelleniyor…");
+        bg(() -> {
+            JSONObject d = null, cp = null;
+            String err = null;
+            boolean out = false;
+            try {
+                d = api.usage();
+                s.put("snap", d.toString());
+                s.put("snapT", String.valueOf(System.currentTimeMillis()));
+            } catch (Api.Err e) {
+                if (e.code == 401) out = true;
+                err = e.getMessage();
+            } catch (Exception e) {
+                err = "Bağlantı hatası";
+            }
+            if (!out && d != null) { try { cp = api.campaigns(); } catch (Exception ignored) { } }
+            final JSONObject fd = d, fcp = cp;
+            final String fe = err;
+            final boolean fo = out;
+            ui(() -> {
+                if (fo) { s.logout(); login(); return; }
+                if (fd != null) render(fd, fcp);
+                if (status != null) status.setText(fe != null ? fe : "Güncellendi " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
+            });
+        });
+    }
+
+    void render(JSONObject d, JSONObject cp) {
+        if (body == null) return;
+        body.removeAllViews();
+
+        LinearLayout k = card();
+        if ("post".equals(d.optString("_t"))) {
+            k.addView(tv("Fatura tutarı", 13, DIM, false));
+            k.addView(tv(money(d.optString("amount")), 34, FG, true));
+            String sub = cl(d.optString("monthName"));
+            String co = cl(d.optString("cutOff"));
+            int g = d.optInt("kesimTarihiKalanGun", -1);
+            if (!co.isEmpty()) sub += (sub.isEmpty() ? "" : " • ") + "Kesim " + co;
+            if (g >= 0) sub += (sub.isEmpty() ? "" : " • ") + g + " gün kaldı";
+            if (!sub.isEmpty()) k.addView(tv(sub, 13, DIM, false));
+        } else {
+            k.addView(tv("Bakiye", 13, DIM, false));
+            k.addView(tv(money(d.optString("_bal")), 34, FG, true));
+        }
+        body.addView(k);
+
+        k = card();
+        k.addView(tv("Kullanım", 16, FG, true));
+        List<Row> rows = Row.parse(d);
+        if (rows.isEmpty()) k.addView(tv("Kullanım verisi alınamadı", 13, DIM, false), lp(-2, -2, 8));
+        for (Row r : rows) {
+            LinearLayout rw = row();
+            TextView a = tv(r.name, 15, FG, false);
+            TextView z = tv(r.left + (r.total.isEmpty() ? "" : " / " + r.total), 14, DIM, false);
+            rw.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
+            rw.addView(z);
+            k.addView(rw, lp(-1, -2, 14));
+            if (r.pct >= 0) k.addView(bar(r.pct));
+        }
+        body.addView(k);
+
+        k = card();
+        k.addView(tv("Sil Süpür", 16, FG, true));
+        int n = 0;
+        if (cp != null) {
+            String[] lists = {"featuredCampaignList", "silSupurExtraList"};
+            for (int li = 0; li < 2; li++) {
+                JSONArray a = cp.optJSONArray(lists[li]);
+                if (a == null) continue;
+                for (int i = 0; i < a.length(); i++) {
+                    final JSONObject o = a.optJSONObject(i);
+                    if (o == null) continue;
+                    n++;
+                    final boolean second = li == 1;
+                    LinearLayout rw = row();
+                    rw.setGravity(Gravity.CENTER_VERTICAL);
+                    rw.addView(tv(Checker.title(o), 14, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
+                    final TextView bt = btn(o.optBoolean("activated") ? "Aktif" : "Kazı");
+                    bt.setTextSize(13);
+                    bt.setPadding(dp(16), dp(8), dp(16), dp(8));
+                    if (o.optBoolean("activated")) bt.setAlpha(0.4f);
+                    else bt.setOnClickListener(v -> {
+                        bt.setAlpha(0.4f);
+                        bg(() -> {
+                            String msg;
+                            try { msg = api.activate(o, second) ? "Hediye tanımlandı" : "Olmadı"; }
+                            catch (Exception e) { msg = e.getMessage() == null ? "Hata" : e.getMessage(); }
+                            final String fm = msg;
+                            ui(() -> { Toast.makeText(this, fm, Toast.LENGTH_LONG).show(); load(); });
+                        });
+                    });
+                    rw.addView(bt);
+                    k.addView(rw, lp(-1, -2, 12));
+                }
+            }
+        }
+        if (n == 0) k.addView(tv("Şu an Sil Süpür hakkı yok", 13, DIM, false), lp(-2, -2, 8));
+        body.addView(k);
+
+        k = card();
+        Switch sw = new Switch(this);
+        sw.setText("Kullanım bildirimleri");
+        sw.setTextColor(FG);
+        sw.setTextSize(15);
+        sw.setChecked(s.getFlag("notif", true));
+        sw.setOnCheckedChangeListener((bv, on) -> s.setFlag("notif", on));
+        k.addView(sw);
+        k.addView(tv("%80, %90 ve %100 eşiklerinde ve yeni Sil Süpür hakkında, arka planda 3 saatte bir kontrol eder.", 12, DIM, false), lp(-2, -2, 6));
+        body.addView(k);
+    }
+}
