@@ -4,8 +4,8 @@
         <item name="android:windowBackground">#000000</item>
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
-        <item name="android:colorAccent">#00A9E0</item>
-        <item name="android:colorPrimary">#00A9E0</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:colorPrimary">#FFFFFF</item>
         <item name="android:colorBackground">#000000</item>
     </style>
 </resources>

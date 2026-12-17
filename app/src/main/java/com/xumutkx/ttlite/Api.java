@@ -15,7 +15,15 @@ import org.json.JSONObject;
 final class Api {
     // Üretim adresleri APK'daki test adresinden (testonlineislemler.../oim/) türetildi. Çalışmazsa sadece bunları değiştir.
     static final String OIM = "https://onlineislemler.turktelekom.com.tr/oim/";
-    static final String MOIM = "https://onlineislemler.turktelekom.com.tr/moim/api/v1/mobil/";
+    // MOIM adresi APK'da düz yazı yok; sırayla denenir, çalışan adres saklanır.
+    static final String[] MOIMS = {
+        "https://onlineislemler.turktelekom.com.tr/pars/moim/api/v1/mobil/",
+        "https://onlineislemler.turktelekom.com.tr/moim/api/v1/mobil/",
+        "https://onlineislemler.turktelekom.com.tr/oim/moim/api/v1/mobil/",
+        "https://onlineislemler.turktelekom.com.tr/mobil/moim/api/v1/mobil/",
+        "https://moim.turktelekom.com.tr/moim/api/v1/mobil/",
+        "https://mobil.turktelekom.com.tr/moim/api/v1/mobil/",
+    };
 
     static final class Err extends Exception {
         final int code;
@@ -73,6 +81,11 @@ final class Api {
         try { return new JSONObject(t); } catch (Exception e) { return new JSONObject(); }
     }
 
+    private static String snip(String s) {
+        s = s == null ? "" : s.replaceAll("\\s+", " ").trim();
+        return s.length() > 160 ? s.substring(0, 160) : s;
+    }
+
     private static String enc(String v) throws Exception { return URLEncoder.encode(v == null ? "" : v, "UTF-8"); }
 
     // ---------- OIM (giriş) ----------
@@ -81,8 +94,7 @@ final class Api {
         JSONObject j = obj(r.text);
         if (r.code < 200 || r.code >= 300) {
             String m = j.optString("message", "");
-            if (m.isEmpty()) m = "Sunucu hatası (" + r.code + ")";
-            throw new Err(m, r.code);
+            throw new Err((m.isEmpty() ? "Sunucu hatası" : m) + "\nHTTP " + r.code + " " + method + " " + path.replaceAll("\\?.*", "") + "\n" + snip(r.text), r.code);
         }
         JSONObject p = j.optJSONObject("payload");
         return p != null ? p : new JSONObject();
@@ -129,13 +141,32 @@ final class Api {
     }
 
     // ---------- MOIM (veri) ----------
+    private Resp moimCall(String method, String path, JSONObject body) throws Exception {
+        String cached = s.get("mb");
+        java.util.List<String> bases = new java.util.ArrayList<>();
+        if (!cached.isEmpty()) bases.add(cached);
+        for (String b : MOIMS) if (!b.equals(cached)) bases.add(b);
+        StringBuilder tried = new StringBuilder();
+        Resp last = null;
+        for (String b : bases) {
+            Resp r;
+            try { r = http(method, b + path, body, new String[]{"Authorization", "Bearer " + s.get("at")}); }
+            catch (java.net.UnknownHostException e) { tried.append("\n- ").append(b).append(" (host yok)"); continue; }
+            last = r;
+            if (r.code == 404 || r.code == 405) { tried.append("\n- ").append(b).append(" (").append(r.code).append(")"); continue; }
+            s.put("mb", b);
+            return r;
+        }
+        throw new Err("Veri adresi bulunamadı: " + path + tried + (last == null ? "" : "\n" + snip(last.text)), 404);
+    }
+
     private JSONObject moim(String method, String path, JSONObject body) throws Exception {
         for (int attempt = 0; ; attempt++) {
-            Resp r = http(method, MOIM + path, body, new String[]{"Authorization", "Bearer " + s.get("at")});
+            Resp r = moimCall(method, path, body);
             if ((r.code == 401 || r.code == 403) && attempt == 0 && refresh()) continue;
-            if (r.code == 401 || r.code == 403) throw new Err("Oturum süresi doldu", 401);
+            if (r.code == 401 || r.code == 403) throw new Err("Oturum süresi doldu\nHTTP " + r.code + " " + path + "\n" + snip(r.text), 401);
             JSONObject j = obj(r.text);
-            if (r.code < 200 || r.code >= 300) throw new Err("Sunucu hatası (" + r.code + ")", r.code);
+            if (r.code < 200 || r.code >= 300) throw new Err("Sunucu hatası\nHTTP " + r.code + " " + path + "\n" + snip(r.text), r.code);
             JSONObject res = j.optJSONObject("result");
             JSONObject bd = j.optJSONObject("body");
             if (res != null && !"SUCCESS".equals(res.optString("status", "SUCCESS"))) {
@@ -146,7 +177,7 @@ final class Api {
                     if (m.isEmpty()) { JSONObject in = bd.optJSONObject("internal"); if (in != null) m = in.optString("errorMessage", ""); }
                     if (m.isEmpty()) { JSONArray ms = bd.optJSONArray("messages"); if (ms != null && ms.length() > 0) m = ms.optString(0); }
                 }
-                throw new Err(m.isEmpty() ? "İstek reddedildi" : m, 200);
+                throw new Err((m.isEmpty() ? "İstek reddedildi" : m) + "\n" + path, 200);
             }
             JSONObject d = bd == null ? null : bd.optJSONObject("data");
             return d != null ? d : new JSONObject();

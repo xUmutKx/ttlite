@@ -33,7 +33,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    static final int BG = 0xFF000000, CARD = 0xFF111111, FG = 0xFFFFFFFF, DIM = 0xFF9AA0A6, ACC = 0xFF00A9E0, WARN = 0xFFFFB300, BAD = 0xFFFF5252;
+    static final int BG = 0xFF000000, CARD = 0xFF111111, FG = 0xFFFFFFFF, DIM = 0xFF9AA0A6, ACC = 0xFFFFFFFF, WARN = 0xFFFFB300, BAD = 0xFFFF5252;
 
     Store s;
     Api api;
@@ -100,7 +100,19 @@ public class MainActivity extends Activity {
         v.setGravity(Gravity.CENTER);
         v.setBackground(rr(ACC, 26));
         v.setPadding(dp(16), dp(14), dp(16), dp(14));
+        v.setOnTouchListener((x, e) -> {
+            int a = e.getAction();
+            if (a == android.view.MotionEvent.ACTION_DOWN) x.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
+            else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) x.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+            return false;
+        });
         return v;
+    }
+
+    void appear(View v, int i) {
+        v.setAlpha(0f);
+        v.setTranslationY(dp(14));
+        v.animate().alpha(1f).translationY(0).setStartDelay(i * 70L).setDuration(320).start();
     }
 
     EditText field(String hint, int type) {
@@ -135,7 +147,7 @@ public class MainActivity extends Activity {
         ld.setId(1, android.R.id.progress);
         b.setProgressDrawable(ld);
         b.setMax(100);
-        b.setProgress(Math.max(2, pct));
+        android.animation.ObjectAnimator.ofInt(b, "progress", 0, Math.max(2, pct)).setDuration(700).start();
         b.setLayoutParams(lp(-1, dp(8), 8));
         return b;
     }
@@ -167,7 +179,9 @@ public class MainActivity extends Activity {
         c.setPadding(dp(24), dp(56), dp(24), dp(24));
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         sv.addView(c);
-        c.addView(logo(96));
+        ImageView lg0 = logo(96);
+        c.addView(lg0);
+        appear(lg0, 0);
         TextView t = tv("TT Lite", 28, FG, true);
         t.setPadding(0, dp(16), 0, dp(4));
         c.addView(t);
@@ -185,6 +199,7 @@ public class MainActivity extends Activity {
         code.setVisibility(View.GONE);
         c.addView(code, lp(-1, -2, 12));
         final TextView st = tv("", 13, DIM, false);
+        st.setTextIsSelectable(true);
         st.setGravity(Gravity.CENTER);
         c.addView(st, lp(-1, -2, 12));
         final TextView b1 = btn("Kod gönder");
@@ -289,6 +304,7 @@ public class MainActivity extends Activity {
         h.addView(out);
         c.addView(h);
         status = tv("", 12, DIM, false);
+        status.setTextIsSelectable(true);
         status.setPadding(0, dp(8), 0, dp(4));
         c.addView(status);
         body = col();
@@ -344,6 +360,7 @@ public class MainActivity extends Activity {
             k.addView(tv("Bakiye", 13, DIM, false));
             k.addView(tv(money(d.optString("_bal")), 34, FG, true));
         }
+        appear(k, body.getChildCount());
         body.addView(k);
 
         k = card();
@@ -359,6 +376,7 @@ public class MainActivity extends Activity {
             k.addView(rw, lp(-1, -2, 14));
             if (r.pct >= 0) k.addView(bar(r.pct));
         }
+        appear(k, body.getChildCount());
         body.addView(k);
 
         k = card();
@@ -397,6 +415,7 @@ public class MainActivity extends Activity {
             }
         }
         if (n == 0) k.addView(tv("Şu an Sil Süpür hakkı yok", 13, DIM, false), lp(-2, -2, 8));
+        appear(k, body.getChildCount());
         body.addView(k);
 
         k = card();
@@ -408,6 +427,7 @@ public class MainActivity extends Activity {
         sw.setOnCheckedChangeListener((bv, on) -> s.setFlag("notif", on));
         k.addView(sw);
         k.addView(tv("%80, %90 ve %100 eşiklerinde ve yeni Sil Süpür hakkında, arka planda 3 saatte bir kontrol eder.", 12, DIM, false), lp(-2, -2, 6));
+        appear(k, body.getChildCount());
         body.addView(k);
     }
 }
