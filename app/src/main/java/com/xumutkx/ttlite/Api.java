@@ -114,8 +114,20 @@ final class Api {
         b.put("otp", otp);
         b.put("deviceId", s.deviceId());
         b.put("rememberMe", true);
-        JSONObject p = oim("POST", "sso/msisdn-login?captchaValue=" + enc(capVal) + "&captchaContext=" + enc(capCtx), b, null);
+        String q = "?captchaValue=" + enc(capVal) + "&captchaContext=" + enc(capCtx);
+        String[] paths = {"sso/msisdn-login", "sso/login/msisdn", "sso/msisdn/login", "customer/msisdn/login", "sso/login", "v2/sso/msisdn-login", "api/sso/msisdn-login"};
+        JSONObject p = null;
+        StringBuilder tried = new StringBuilder();
+        for (String pa : paths) {
+            try { p = oim("POST", pa + q, b, null); break; }
+            catch (Err e) {
+                if (e.code != 404 && e.code != 405) throw e;
+                tried.append("\n- ").append(pa).append(" (").append(e.code).append(")");
+            }
+        }
+        if (p == null) throw new Err("Giriş adresi bulunamadı (OIM)" + tried, 404);
         JSONObject t = p.optJSONObject("tokenData");
+        if (t == null) t = p;
         if (t == null || t.optString("accessToken").isEmpty()) throw new Err("Giriş başarısız", 0);
         s.put("at", t.optString("accessToken"));
         s.put("rt", t.optString("refreshToken"));
