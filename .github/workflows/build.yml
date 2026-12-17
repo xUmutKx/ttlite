@@ -20,6 +20,12 @@ jobs:
         with:
           name: ttlite
           path: app/build/outputs/apk/release/*.apk
+      - name: github release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(grep -oP "versionName '\\K[^']+" app/build.gradle)
+          cp app/build/outputs/apk/release/*.apk /tmp/TTLite-v$V.apk
+          gh release create "v$V-${{ github.run_number }}" /tmp/TTLite-v$V.apk --target "${{ github.sha }}" --title "TT Lite v$V" --notes "Otomatik derleme ${{ github.sha }}" --latest
       - name: publish apk to branch
         run: |
           mkdir /tmp/o && cp app/build/outputs/apk/release/*.apk /tmp/o/TTLite.apk

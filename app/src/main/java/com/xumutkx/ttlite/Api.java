@@ -17,6 +17,7 @@ final class Api {
     static final String OIM = "https://onlineislemler.turktelekom.com.tr/oim/";
     // MOIM adresi APK'da düz yazı yok; sırayla denenir, çalışan adres saklanır.
     static final String[] MOIMS = {
+        "https://mobilaveaoim.avea.com.tr/pars/moim/api/v1/mobil/",
         "https://onlineislemler.turktelekom.com.tr/pars/moim/api/v1/mobil/",
         "https://onlineislemler.turktelekom.com.tr/moim/api/v1/mobil/",
         "https://onlineislemler.turktelekom.com.tr/oim/moim/api/v1/mobil/",
@@ -39,6 +40,12 @@ final class Api {
     private static final class Resp { int code; String text; }
 
     private final Store s;
+    // Orijinal uygulamanın (com.tmob.AveaOIM 11.3.1 / 438) gönderdiği başlıklar
+    static final String APP_VER = "11.3.1";
+    static final String UA = "AVEA/438/3 Android/" + android.os.Build.VERSION.RELEASE + " "
+            + android.os.Build.BRAND + "/" + android.os.Build.MODEL.replaceAll("\\s", "") + " release";
+    // OIM yanıtlarındaki _links (rel -> href); giriş adresi buradan gelir
+    private static final java.util.Map<String, String> LINKS = new java.util.HashMap<>();
 
     Api(Store s) {
         this.s = s;
@@ -52,7 +59,11 @@ final class Api {
         c.setReadTimeout(25000);
         c.setRequestMethod(method);
         c.setRequestProperty("Accept", "application/json");
-        c.setRequestProperty("User-Agent", "TTMobil/Android");
+        c.setRequestProperty("User-Agent", UA);
+        if (url.startsWith(OIM)) {
+            c.setRequestProperty("application-version", APP_VER);
+            c.setRequestProperty("client-platform", "ANDROID");
+        }
         if (hdr != null) for (int i = 0; i + 1 < hdr.length; i += 2) c.setRequestProperty(hdr[i], hdr[i + 1]);
         if (!method.equals("GET")) {
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
@@ -92,11 +103,21 @@ final class Api {
     private JSONObject oim(String method, String path, JSONObject body, String[] hdr) throws Exception {
         Resp r = http(method, OIM + path, body, hdr);
         JSONObject j = obj(r.text);
+        JSONArray ls = j.has("_links") ? j.optJSONArray("_links") : j.optJSONArray("links");
+        if (ls != null) for (int i = 0; i < ls.length(); i++) {
+            JSONObject l = ls.optJSONObject(i);
+            if (l == null) continue;
+            String rel = l.optString("rel"), href = l.optString("href");
+            int k = rel.lastIndexOf("/linkrels/");
+            if (k >= 0) rel = rel.substring(k + 10);
+            if (!rel.isEmpty() && !href.isEmpty()) LINKS.put(rel, href);
+        }
         if (r.code < 200 || r.code >= 300) {
-            String m = j.optString("message", "");
+            String m = j.optString("_message", j.optString("message", ""));
             throw new Err((m.isEmpty() ? "Sunucu hatası" : m) + "\nHTTP " + r.code + " " + method + " " + path.replaceAll("\\?.*", "") + "\n" + snip(r.text), r.code);
         }
-        JSONObject p = j.optJSONObject("payload");
+        JSONObject p = j.optJSONObject("_payload");
+        if (p == null) p = j.optJSONObject("payload");
         return p != null ? p : new JSONObject();
     }
 
@@ -108,27 +129,39 @@ final class Api {
         oim("POST", "customer/msisdn/otp", b, null);
     }
 
+    /** _links'ten gelen href'i OIM'e göre göreli yola çevirir, yoksa varsayılanı verir. */
+    private static String linkPath(String rel, String def) {
+        String h = LINKS.get(rel);
+        if (h == null || h.isEmpty()) return def;
+        if (h.startsWith("http")) { int i = h.indexOf('/', h.indexOf("//") + 2); h = i < 0 ? "" : h.substring(i); }
+        int o = h.indexOf("/oim/");
+        if (o >= 0) h = h.substring(o + 5);
+        while (h.startsWith("/")) h = h.substring(1);
+        return h.isEmpty() ? def : h;
+    }
+
     void login(String msisdn, String otp, String capCtx, String capVal) throws Exception {
         JSONObject b = new JSONObject();
         b.put("msisdn", msisdn);
         b.put("otp", otp);
         b.put("deviceId", s.deviceId());
-        b.put("rememberMe", true);
-        String q = "?captchaValue=" + enc(capVal) + "&captchaContext=" + enc(capCtx);
-        String[] paths = {"sso/msisdn-login", "sso/login/msisdn", "sso/msisdn/login", "customer/msisdn/login", "sso/login", "v2/sso/msisdn-login", "api/sso/msisdn-login"};
-        JSONObject p = null;
-        StringBuilder tried = new StringBuilder();
-        for (String pa : paths) {
-            try { p = oim("POST", pa + q, b, null); break; }
-            catch (Err e) {
-                if (e.code != 404 && e.code != 405) throw e;
-                tried.append("\n- ").append(pa).append(" (").append(e.code).append(")");
-            }
+        b.put("kmli", true);
+        if (!capCtx.isEmpty()) { b.put("captchaContext", capCtx); b.put("captchaValue", capVal); }
+        // Orijinal uygulama: sso/msisdn-login -> _links eşlemesi, yoksa sso/login/msisdn (context= sorgusu korunur)
+        String pa = linkPath("sso/msisdn-login", "sso/login/msisdn");
+        String q = "captchaValue=" + enc(capVal) + "&captchaContext=" + enc(capCtx);
+        int qi = pa.indexOf('?');
+        String path = qi < 0 ? pa + "?" + q : pa.substring(0, qi) + "?" + q + "&" + pa.substring(qi + 1);
+        JSONObject p;
+        try { p = oim("POST", path, b, null); }
+        catch (Err e) {
+            if (e.code != 404 && e.code != 405) throw e;
+            p = oim("POST", "sso/msisdn-login?" + q, b, null);
         }
-        if (p == null) throw new Err("Giriş adresi bulunamadı (OIM)" + tried, 404);
-        JSONObject t = p.optJSONObject("tokenData");
+        JSONObject t = p.optJSONObject("tokenDetails");
+        if (t == null) t = p.optJSONObject("tokenData");
         if (t == null) t = p;
-        if (t == null || t.optString("accessToken").isEmpty()) throw new Err("Giriş başarısız", 0);
+        if (t.optString("accessToken").isEmpty()) throw new Err("Giriş başarısız", 0);
         s.put("at", t.optString("accessToken"));
         s.put("rt", t.optString("refreshToken"));
         s.put("msisdn", msisdn);
@@ -145,7 +178,10 @@ final class Api {
             String rt = s.get("rt");
             if (rt.isEmpty()) return false;
             JSONObject p = oim("POST", "generateAccessToken", null, new String[]{"refreshToken", rt});
-            String at = p.optString("accessToken");
+            JSONObject t = p.optJSONObject("tokenDetails");
+            if (t == null) t = p;
+            String at = t.optString("accessToken");
+            if (!t.optString("refreshToken").isEmpty()) s.put("rt", t.optString("refreshToken"));
             if (at.isEmpty()) return false;
             s.put("at", at);
             return true;
