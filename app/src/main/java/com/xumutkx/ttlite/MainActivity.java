@@ -27,6 +27,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -365,26 +366,23 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    void usageCard(final LinearLayout k, final List<Row> rows) {
-        k.removeAllViews();
-        k.addView(tv("Kullanım Detayları", 16, FG, true));
-        if (rows.isEmpty()) { k.addView(tv("Kullanım verisi alınamadı", 13, DIM, false), lp(-2, -2, 8)); return; }
-        if (tab >= rows.size()) tab = 0;
-        LinearLayout tabs = row();
-        for (int i = 0; i < rows.size(); i++) {
-            final int fi = i;
-            TextView t = tab(rows.get(i).name, i == tab);
-            t.setOnClickListener(v -> { tab = fi; usageCard(k, rows); });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i > 0) p.leftMargin = dp(8);
-            tabs.addView(t, p);
-        }
-        k.addView(tabs, lp(-1, -2, 12));
-        Row r = rows.get(tab);
-        if (!r.pack.isEmpty()) {
-            TextView pk = tv(r.pack, 20, FG, true);
-            k.addView(pk, lp(-1, -2, 16));
-        }
+    final int[] pk = new int[3]; // her sekmedeki seçili paket
+
+    static List<Row> packsOf(Row r) {
+        if (r.packs.isEmpty()) { List<Row> one = new ArrayList<>(); one.add(r); return one; }
+        return r.packs;
+    }
+
+    /** Tek paketin içeriği: ad, kullanılan/toplam, tarih, halka. */
+    View packView(Row r, int idx, int n) {
+        LinearLayout c = col();
+        c.setBackground(rr(0xFF181818, 18));
+        c.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout hd = row();
+        hd.setGravity(Gravity.CENTER_VERTICAL);
+        hd.addView(tv(r.pack.isEmpty() ? r.name : r.pack, 18, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
+        if (n > 1) hd.addView(tv((idx + 1) + "/" + n, 12, DIM, false));
+        c.addView(hd);
         LinearLayout mid = row();
         mid.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout lc = col();
@@ -395,15 +393,89 @@ public class MainActivity extends Activity {
         View ln = new View(this);
         ln.setBackgroundColor(0xFF2A2A2A);
         lc.addView(ln, lp(-1, dp(1), 12));
-        LinearLayout dt = kv("Yenileme / Bitiş Tarihi", r.date, Gravity.START);
-        lc.addView(dt, lp(-1, -2, 12));
+        lc.addView(kv("Yenileme / Bitiş Tarihi", r.date, Gravity.START), lp(-1, -2, 12));
         mid.addView(lc, new LinearLayout.LayoutParams(0, -2, 1));
         Ring ring = new Ring(this);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(132), dp(132));
-        rp.leftMargin = dp(12);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(124), dp(124));
+        rp.leftMargin = dp(10);
         mid.addView(ring, rp);
-        k.addView(mid, lp(-1, -2, 16));
-        ring.set(r.pct < 0 ? 0f : (100 - r.pct) / 100f, "Kalan", r.left);
+        c.addView(mid, lp(-1, -2, 12));
+        boolean unl = "Sınırsız".equals(r.left);
+        ring.set(unl ? 1f : r.pct < 0 ? 0f : (100 - r.pct) / 100f, "Kalan", r.left);
+        if (n > 1) {
+            LinearLayout vd = row();
+            vd.setGravity(Gravity.CENTER);
+            for (int i = 0; i < n; i++) {
+                View dv = new View(this);
+                dv.setBackground(rr(i == idx ? ACC : 0xFF333333, 3));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(6), dp(6));
+                p.leftMargin = p.rightMargin = dp(3);
+                vd.addView(dv, p);
+            }
+            c.addView(vd, lp(-1, -2, 10));
+        }
+        return c;
+    }
+
+    /** Arkadaki kartlar + öndeki paket. dir: 0 yok, 1 aşağıdan gelir, -1 yukarıdan gelir. */
+    void fillStack(android.widget.FrameLayout st, List<Row> ps, int idx, int dir) {
+        st.removeAllViews();
+        int n = ps.size();
+        int behind = Math.min(2, n - 1);
+        for (int i = behind; i >= 1; i--) {
+            View b = new View(this);
+            b.setBackground(rr(i == 1 ? 0xFF141414 : 0xFF0F0F0F, 18));
+            android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(-1, -1);
+            p.topMargin = dp(8 * i);
+            p.leftMargin = p.rightMargin = dp(10 * i);
+            p.bottomMargin = dp(8 * (behind - i));
+            st.addView(b, p);
+        }
+        View f = packView(ps.get(idx), idx, n);
+        android.widget.FrameLayout.LayoutParams fp = new android.widget.FrameLayout.LayoutParams(-1, -2);
+        fp.bottomMargin = dp(8 * behind);
+        st.addView(f, fp);
+        if (dir != 0) {
+            f.setTranslationY(dp(dir > 0 ? 40 : -40));
+            f.setScaleX(0.94f);
+            f.setScaleY(0.94f);
+            f.setAlpha(0f);
+            f.animate().translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(260)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+    }
+
+    void usageCard(final LinearLayout k, final List<Row> rows) { usageCard(k, rows, 0); }
+
+    void usageCard(final LinearLayout k, final List<Row> rows, int hdir) {
+        k.removeAllViews();
+        k.addView(tv("Kullanım Detayları", 16, FG, true));
+        if (rows.isEmpty()) { k.addView(tv("Kullanım verisi alınamadı", 13, DIM, false), lp(-2, -2, 8)); return; }
+        if (tab >= rows.size()) tab = 0;
+        LinearLayout tabs = row();
+        for (int i = 0; i < rows.size(); i++) {
+            final int fi = i;
+            TextView t = tab(rows.get(i).name, i == tab);
+            t.setOnClickListener(v -> { int d = fi > tab ? 1 : -1; tab = fi; usageCard(k, rows, d); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i > 0) p.leftMargin = dp(8);
+            tabs.addView(t, p);
+        }
+        k.addView(tabs, lp(-1, -2, 12));
+        final List<Row> ps = packsOf(rows.get(tab));
+        final int ti = Math.min(tab, 2);
+        if (pk[ti] >= ps.size()) pk[ti] = 0;
+        final android.widget.FrameLayout st = new android.widget.FrameLayout(this);
+        st.setClipChildren(false);
+        k.setClipChildren(false);
+        fillStack(st, ps, pk[ti], 0);
+        k.addView(st, lp(-1, -2, 14));
+        if (hdir != 0) {
+            st.setTranslationX(dp(hdir > 0 ? 48 : -48));
+            st.setAlpha(0f);
+            st.animate().translationX(0).alpha(1f).setDuration(220).start();
+        }
+        if (ps.size() > 1) k.addView(tv("Diğer paketler için yukarı/aşağı kaydır", 11, DIM, false), lp(-2, -2, 10));
         LinearLayout dots = row();
         dots.setGravity(Gravity.CENTER);
         for (int i = 0; i < rows.size(); i++) {
@@ -413,16 +485,34 @@ public class MainActivity extends Activity {
             p.leftMargin = p.rightMargin = dp(4);
             dots.addView(dv, p);
         }
-        k.addView(dots, lp(-1, -2, 16));
-        final float[] x0 = {0};
+        k.addView(dots, lp(-1, -2, 14));
+        final float[] p0 = {0, 0};
         k.setOnTouchListener((v, e) -> {
-            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { x0[0] = e.getX(); return true; }
-            if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
-                float dx = e.getX() - x0[0];
-                if (Math.abs(dx) > dp(56)) { tab = (tab + (dx < 0 ? 1 : rows.size() - 1)) % rows.size(); usageCard(k, rows); }
-                return true;
+            switch (e.getAction()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    p0[0] = e.getX(); p0[1] = e.getY();
+                    // paket yığını üzerinde dikey kaydırmayı sayfa kaydırmasına bırakma
+                    if (ps.size() > 1 && e.getY() >= st.getTop() && e.getY() <= st.getBottom() && v.getParent() != null)
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP: {
+                    float dx = e.getX() - p0[0], dy = e.getY() - p0[1];
+                    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > dp(56) && rows.size() > 1) {
+                        int d = dx < 0 ? 1 : -1;
+                        tab = (tab + (d > 0 ? 1 : rows.size() - 1)) % rows.size();
+                        usageCard(k, rows, d);
+                    } else if (Math.abs(dy) > dp(40) && ps.size() > 1) {
+                        int d = dy < 0 ? 1 : -1;
+                        pk[ti] = (pk[ti] + (d > 0 ? 1 : ps.size() - 1)) % ps.size();
+                        fillStack(st, ps, pk[ti], d);
+                    }
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    return true;
+                default:
+                    return true;
             }
-            return true;
         });
     }
 
@@ -460,7 +550,7 @@ public class MainActivity extends Activity {
                 if (a == null) continue;
                 for (int i = 0; i < a.length(); i++) {
                     final JSONObject o = a.optJSONObject(i);
-                    if (o == null) continue;
+                    if (!Checker.isSilSupur(o)) continue; // ücretli teklifler gösterilmez
                     n++;
                     final boolean second = li == 1;
                     LinearLayout rw = row();

@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import java.util.List;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -58,7 +59,7 @@ final class Checker {
                 if (a == null) continue;
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject o = a.optJSONObject(i);
-                    if (o == null || o.optBoolean("activated")) continue;
+                    if (o == null || o.optBoolean("activated") || !isSilSupur(o)) continue;
                     String id = o.optString("campaignDetailId");
                     if (id.isEmpty() || seen.contains("|" + id + "|")) continue;
                     post(c, 100 + id.hashCode(), "Sil Süpür hakkın hazır", title(o));
@@ -69,6 +70,30 @@ final class Checker {
             if (nbs.length() > 600) nbs = nbs.substring(nbs.length() - 600);
             s.put("ssSeen", nbs);
         } catch (Exception ignored) { }
+    }
+
+    /**
+     * Yalnızca gerçek (ücretsiz) Sil Süpür hakkı. Fiyatı olan, adında TL geçen,
+     * "Avantaj"/teklif türündeki her şey elenir; uygulama asla satın alma tetiklemez.
+     */
+    static boolean isSilSupur(JSONObject o) {
+        if (o == null) return false;
+        Locale tr = new Locale("tr");
+        String t = (o.optString("title", "") + " " + o.optString("campaignName", "") + " " + o.optString("upperTitle", "")).toLowerCase(tr);
+        if (!t.contains("sil süpür") && !t.contains("silsüpür") && !t.contains("sil supur")) return false;
+        if (t.matches(".*\\d+\\s*(tl|₺).*") || t.contains("₺") || t.contains("yerine") || t.contains("avantaj")) return false;
+        String price = o.optString("price", "").trim();
+        if (!price.isEmpty() && !price.equals("null") && !price.matches("0+([.,]0+)?")) return false;
+        String pd = o.optString("priceDescription", "").trim();
+        if (!pd.isEmpty() && !pd.equals("null")) return false;
+        JSONObject st = o.optJSONObject("subCampaignTypes");
+        if (st != null) {
+            String n = st.optString("name", "").toLowerCase(tr);
+            if (n.contains("avantaj") || n.contains("monetization") || n.contains("dijital") || n.contains("fırsat") || n.contains("lira") || n.contains("paket")) return false;
+        }
+        JSONObject mp = o.optJSONObject("mesafeliParameters");
+        if (mp != null && mp.length() > 0) return false; // mesafeli satış = ücretli ürün
+        return true;
     }
 
     static String title(JSONObject o) {

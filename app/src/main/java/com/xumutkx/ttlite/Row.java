@@ -12,6 +12,75 @@ import org.json.JSONObject;
 final class Row {
     String key, name, left = "", total = "", used = "", pack = "", date = "";
     int pct = -1; // kullanılan %
+    final List<Row> packs = new ArrayList<>(); // bu türdeki tek tek paketler
+
+    /** Ham sayıyı birimiyle yazar: um 2=byte, 1=saniye, 3=sms. */
+    static String unit(double v, String um) {
+        if (Double.isNaN(v)) return "";
+        if ("2".equals(um)) {
+            if (v > 1e7) v = v / 1073741824d; else v = v / 1024d; // byte ya da MB
+            return f(Math.round(v * 100) / 100d) + " GB";
+        }
+        if ("1".equals(um)) return f(Math.round(v / 60d)) + " DK";
+        if ("3".equals(um)) return f(v) + " SMS";
+        return f(v);
+    }
+
+    private static String suffix(String t) { return t == null ? "" : t.replaceAll("[0-9.,\\s]", "").trim(); }
+
+    private static boolean unlimited(String... t) {
+        for (String x : t) if (x != null && x.toLowerCase(new Locale("tr")).contains("sınırsız")) return true;
+        return false;
+    }
+
+    /** Faturalı: result[] içindeki tek paket. */
+    static Row postPack(JSONObject o, String key, String um) {
+        Row r = new Row();
+        r.key = key;
+        r.name = r.pack = first(o.optString("rpeDes"), o.optString("packageType"), "Paket");
+        double g = dbl(o, "grantedUnits", "granted_units"), a = dbl(o, "appliedUnits", "applied_units");
+        String gt = first(o.optString("granted_unitsText"), o.optString("grantedUnitsText"));
+        String at = first(o.optString("applied_unitsText"), o.optString("appliedUnitsText"));
+        r.total = first(gt, unit(g, um));
+        r.used = first(at, unit(a, um));
+        r.left = first(o.optString("remaingText"));
+        if (!ok(r.left) && g > 0 && !Double.isNaN(a)) r.left = unit(Math.max(0, g - a), um);
+        if (unlimited(gt, r.name) && !ok(r.left)) r.left = "Sınırsız";
+        if (g > 0 && !Double.isNaN(a)) r.pct = (int) Math.round(a * 100 / g);
+        r.date = date(o.optString("endDate"), true);
+        if (r.pct > 100) r.pct = 100;
+        return r;
+    }
+
+    /** Faturasız: packages[].packageList[] içindeki tek paket. */
+    static Row prePack(JSONObject e, String name, String key) {
+        Row r = new Row();
+        r.key = key;
+        r.name = r.pack = first(name, "Paket");
+        String qt = first(e.optString("initialQuotaText")), ut = first(e.optString("totalUsageText"));
+        r.total = first(qt, e.optString("initialQuota"));
+        r.used = first(ut, e.optString("totalUsage"));
+        double qn = num(e.optString("initialQuota")), un = num(e.optString("totalUsage"));
+        if (qn > 0 && !Double.isNaN(un)) r.pct = (int) Math.round(un * 100 / qn);
+        String sx = suffix(qt);
+        if (ok(qt) && ok(ut) && sx.equals(suffix(ut))) {
+            double l = num(qt) - num(ut);
+            if (!Double.isNaN(l)) r.left = f(Math.round(Math.max(0, l) * 100) / 100d) + (sx.isEmpty() ? "" : " " + sx);
+        }
+        if (!ok(r.left) && e.has("remaining")) r.left = f(e.optDouble("remaining")) + (sx.isEmpty() ? "" : " " + sx);
+        if (unlimited(qt, r.name) && !ok(r.left)) r.left = "Sınırsız";
+        r.date = date(e.optString("expiryDate"), true);
+        if (r.pct > 100) r.pct = 100;
+        return r;
+    }
+
+    static int kind(String unitType) {
+        String ut = unitType == null ? "" : unitType.toLowerCase(Locale.ROOT);
+        if (ut.contains("sms") || ut.equals("3")) return 2;
+        if (ut.contains("byte") || ut.contains("gb") || ut.contains("mb") || ut.contains("kb") || ut.contains("data") || ut.equals("2")) return 0;
+        if (ut.contains("dk") || ut.contains("dak") || ut.contains("sec") || ut.contains("san") || ut.contains("min") || ut.equals("1")) return 1;
+        return -1;
+    }
 
     static double num(String s) {
         if (s == null) return Double.NaN;
@@ -86,6 +155,8 @@ final class Row {
                     if (o == null || !um[i].equals(o.optString("chargedQuantityUmcode"))) continue;
                     if (!ok(r.pack)) r.pack = first(o.optString("rpeDes"), o.optString("packageType"));
                     if (!ok(r.date)) r.date = date(o.optString("endDate"), true);
+                    Row p = postPack(o, keys[i], um[i]);
+                    if (ok(p.total) || ok(p.used) || ok(p.left)) r.packs.add(p);
                 }
             } else {
                 String q = u.optString("initialQuota"), us = u.optString("totalUsage");
@@ -94,21 +165,21 @@ final class Row {
                 r.used = first(u.optString("totalUsageText"), us);
                 double qn = num(q), un = num(us);
                 if (qn > 0 && !Double.isNaN(un)) r.pct = (int) Math.round(un * 100 / qn);
-                if (pk != null) for (int k = 0; k < pk.length() && !ok(r.date); k++) {
+                if (pk != null) for (int k = 0; k < pk.length(); k++) {
                     JSONObject o = pk.optJSONObject(k);
                     if (o == null) continue;
                     JSONArray l = o.optJSONArray("packageList");
                     if (l != null) for (int z = 0; z < l.length(); z++) {
                         JSONObject e = l.optJSONObject(z);
-                        if (e == null) continue;
-                        String ut = e.optString("unitType", "").toLowerCase(Locale.ROOT);
-                        boolean hit = i == 0 ? ut.contains("byte") || ut.contains("gb") || ut.contains("mb") || ut.contains("data") : i == 1 ? ut.contains("dk") || ut.contains("dak") || ut.contains("sec") || ut.contains("san") : ut.contains("sms");
-                        if (hit) { r.pack = first(o.optString("packageName")); r.date = date(e.optString("expiryDate"), true); break; }
+                        if (e == null || kind(e.optString("unitType")) != i) continue;
+                        if (!ok(r.date)) { r.pack = first(o.optString("packageName")); r.date = date(e.optString("expiryDate"), true); }
+                        Row p = prePack(e, o.optString("packageName"), keys[i]);
+                        if (ok(p.total) || ok(p.used) || ok(p.left)) r.packs.add(p);
                     }
                 }
                 if (!ok(r.pack) && pk != null && pk.length() > 0) r.pack = first(pk.optJSONObject(0) == null ? "" : pk.optJSONObject(0).optString("packageName"));
             }
-            if (!ok(r.left) && !ok(r.total) && r.pct < 0) continue;
+            if (!ok(r.left) && !ok(r.total) && r.pct < 0 && r.packs.isEmpty()) continue;
             if (r.pct > 100) r.pct = 100;
             if (r.pct < -1) r.pct = -1;
             out.add(r);

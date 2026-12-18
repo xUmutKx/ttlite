@@ -283,6 +283,7 @@ final class Api {
     JSONObject campaigns() throws Exception { return moim("GET", "cbox/getCampaigns", null); }
 
     boolean activate(JSONObject c, boolean second) throws Exception {
+        if (!Checker.isSilSupur(c)) throw new Err("Bu bir Sil Süpür hakkı değil, tanımlanmadı", 0);
         JSONObject b = new JSONObject();
         b.put("campaignDetailId", c.optString("campaignDetailId"));
         b.put("offerCode", c.optString("offerCode"));
