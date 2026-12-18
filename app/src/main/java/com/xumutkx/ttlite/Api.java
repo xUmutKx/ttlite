@@ -280,6 +280,33 @@ final class Api {
 
     JSONObject commitment() throws Exception { return moim("GET", "dashboard/getCommitmentForDashboard", null); }
 
+    /** Otomatik ödeme talimatı (postpaidOrderList). */
+    JSONObject autopay() throws Exception { return moim("GET", "pgw/paymentOrder", null); }
+
+    /** Fatura kalemleri (invoiceDetailList); dönem biçimi bilinmediği için sırayla denenir. */
+    JSONObject invoice() throws Exception {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMM", java.util.Locale.US);
+        String cur = f.format(c.getTime());
+        c.add(java.util.Calendar.MONTH, -1);
+        String prev = f.format(c.getTime());
+        c.add(java.util.Calendar.MONTH, 2);
+        String next = f.format(c.getTime());
+        String[] periods = {null, cur, prev, next};
+        Err last = null;
+        for (String per : periods) {
+            for (String pg : new String[]{"0", "1"}) {
+                try {
+                    JSONObject d = moim("GET", "users/invoice?" + (per == null ? "" : "period=" + per + "&") + "currPage=" + pg, null);
+                    JSONArray a = d.optJSONArray("invoiceDetailList");
+                    if (a != null && a.length() > 0) return d;
+                } catch (Err e) { if (e.code == 401) throw e; last = e; }
+            }
+        }
+        if (last != null) throw last;
+        throw new Err("Fatura kalemi bulunamadı", 0);
+    }
+
     JSONObject campaigns() throws Exception { return moim("GET", "cbox/getCampaigns", null); }
 
     boolean activate(JSONObject c, boolean second) throws Exception {

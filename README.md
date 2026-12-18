@@ -1,5 +1,7 @@
 # TT Lite
 
+<p align="center"><img src="docs/ekran.png" width="320" alt="TT Lite ana sayfa"></p>
+
 Türk Telekom için minimal, AMOLED siyah, Material tarzı Android istemcisi (~50 KB, bağımlılıksız, saf Java).
 
 - SMS kodu ile giriş (gerekirse captcha gösterir)
@@ -7,6 +9,8 @@ Türk Telekom için minimal, AMOLED siyah, Material tarzı Android istemcisi (~5
 - Sil Süpür hakkını ana sayfadan "Kazı"
 - Arka planda 3 saatte bir kontrol: %80/%90/%100 kullanım ve yeni Sil Süpür bildirimi
 - Accent rengi: beyaz
+- Güncel fatura kartı: tutar, kesim tarihi, kalan süre, **otomatik ödeme talimatı (Var/Yok)** ve açılır **fatura detayı** (tarife, ek hizmetler, vergiler...)
+- Başlıklarda ikonlar (kullanım, taahhüt, Sil Süpür, TL)
 
 ## Derleme
 GitHub Actions her `git push` ile derler; APK `apk` dalına `TTLite.apk` olarak yazılır.

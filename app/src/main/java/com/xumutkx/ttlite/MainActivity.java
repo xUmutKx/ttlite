@@ -533,14 +533,14 @@ public class MainActivity extends Activity {
         body = col();
         c.addView(body);
         String snap = s.get("snap");
-        if (!snap.isEmpty()) { try { String sc = s.get("snapC"); render(new JSONObject(snap), null, sc.isEmpty() ? null : new JSONObject(sc)); } catch (Exception ignored) { } }
+        if (!snap.isEmpty()) { try { String sa = s.get("snapA"); if (!sa.isEmpty()) ap = new JSONObject(sa); String sc = s.get("snapC"); render(new JSONObject(snap), null, sc.isEmpty() ? null : new JSONObject(sc)); } catch (Exception ignored) { } }
         load();
     }
 
     void load() {
         if (status != null) status.setText("Güncelleniyor…");
         bg(() -> {
-            JSONObject d = null, cp = null, cm = null;
+            JSONObject d = null, cp = null, cm = null, apx = null;
             String err = null;
             try {
                 d = api.usage();
@@ -555,10 +555,12 @@ public class MainActivity extends Activity {
             if (d != null) {
                 try { cm = api.commitment(); s.put("snapC", cm.toString()); } catch (Exception ignored) { }
                 try { cp = api.campaigns(); } catch (Exception ignored) { }
+                if ("post".equals(d.optString("_t"))) { try { apx = api.autopay(); s.put("snapA", apx.toString()); } catch (Exception ignored) { } }
             }
-            final JSONObject fd = d, fcp = cp, fcm = cm;
+            final JSONObject fd = d, fcp = cp, fcm = cm, fap = apx;
             final String fe = err;
             ui(() -> {
+                if (fap != null) ap = fap;
                 if (fd != null) render(fd, fcp, fcm);
                 if (status != null) status.setText(fe != null ? fe : "Güncellendi " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
             });
@@ -571,6 +573,67 @@ public class MainActivity extends Activity {
         v.setPadding(dp(8), dp(10), dp(8), dp(10));
         v.setBackground(rr(on ? ACC : OFF, 18));
         return v;
+    }
+
+    LinearLayout title(int ic, String text) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(new Icon(this, ic, FG), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView x = tv(text, 16, FG, true);
+        x.setPadding(dp(10), 0, 0, 0);
+        r.addView(x);
+        return r;
+    }
+
+    static String hdr(String h) {
+        switch (h) {
+            case "TARIFF_FESS": return "Tarife ücreti";
+            case "TARIFF": return "Tarife";
+            case "ADDITIONAL_SERVICES": return "Ek hizmetler";
+            case "DISCOUNTS": return "İndirimler";
+            case "TAX_FESS": return "Vergiler";
+            case "OTHER_FESS": return "Diğer ücretler";
+            case "ROAMING_FEE": return "Roaming";
+            case "ABROAD_FESS": return "Yurt dışı";
+            case "SUM_FESS": return "Toplam";
+            default: return h.replace('_', ' ');
+        }
+    }
+
+    JSONObject ap;
+
+    void invoiceDetail(final LinearLayout box) {
+        box.removeAllViews();
+        box.addView(tv("Yükleniyor…", 13, DIM, false));
+        bg(() -> {
+            JSONObject iv = null;
+            String err = null;
+            try { iv = api.invoice(); } catch (Exception e) { err = e.getMessage() == null ? "Hata" : e.getMessage(); }
+            final JSONObject fi = iv;
+            final String fe = err;
+            ui(() -> {
+                box.removeAllViews();
+                if (fi == null) { box.addView(tv(fe, 12, DIM, false)); return; }
+                JSONArray a = fi.optJSONArray("invoiceDetailList");
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    JSONObject g = a.optJSONObject(i);
+                    if (g == null) continue;
+                    JSONArray it = g.optJSONArray("items");
+                    if (it == null || it.length() == 0) continue;
+                    box.addView(tv(hdr(cl(g.optString("header"))), 13, DIM, true), lp(-2, -2, 12));
+                    for (int j = 0; j < it.length(); j++) {
+                        JSONObject o = it.optJSONObject(j);
+                        if (o == null) continue;
+                        LinearLayout rw = row();
+                        TextView l = tv(cl(o.optString("itemDescription")), 14, FG, false);
+                        rw.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+                        rw.addView(tv(money(o.optString("invoiceAmount")), 14, FG, false));
+                        box.addView(rw, lp(-1, -2, 6));
+                    }
+                }
+                if (box.getChildCount() == 0) box.addView(tv("Fatura kalemi yok", 13, DIM, false));
+            });
+        });
     }
 
     LinearLayout kv(String k, String v, int gravity) {
@@ -694,7 +757,7 @@ public class MainActivity extends Activity {
 
     /** Görünüm 2: tek kartta tüm paketler, çubuklu liste. */
     void compactCard(LinearLayout k, List<Row> rows) {
-        k.addView(tv("Kullanım Detayları", 16, FG, true));
+        k.addView(title(Icon.CHART, "Kullanım Detayları"));
         if (rows.isEmpty()) { k.addView(tv("Kullanım verisi alınamadı", 13, DIM, false), lp(-2, -2, 8)); return; }
         for (int i = 0; i < rows.size(); i++) {
             Row r = rows.get(i);
@@ -715,7 +778,7 @@ public class MainActivity extends Activity {
 
     void usageCard(final LinearLayout k, final List<Row> rows, int hdir) {
         k.removeAllViews();
-        k.addView(tv("Kullanım Detayları", 16, FG, true));
+        k.addView(title(Icon.CHART, "Kullanım Detayları"));
         if (rows.isEmpty()) { k.addView(tv("Kullanım verisi alınamadı", 13, DIM, false), lp(-2, -2, 8)); return; }
         if (tab >= rows.size()) tab = 0;
         LinearLayout tabs = row();
@@ -806,7 +869,7 @@ public class MainActivity extends Activity {
         if (cm != null && (!cl(cm.optString("startDate")).isEmpty() || !cl(cm.optString("endDate")).isEmpty())) {
             k = card();
             String lb = cl(cm.optString("commitmentLabel"));
-            k.addView(tv(lb.isEmpty() ? "Tarife Taahhüdünüz" : lb, 16, FG, true));
+            k.addView(title(Icon.DOC, lb.isEmpty() ? "Tarife Taahhüdünüz" : lb));
             LinearLayout tr = row();
             String sl = cl(cm.optString("startDateLabel")), el = cl(cm.optString("endDateLabel"));
             tr.addView(kv(sl.isEmpty() ? "Taahhüt Başlangıç" : sl, Row.date(cm.optString("startDate"), false), Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
@@ -819,7 +882,7 @@ public class MainActivity extends Activity {
         }
 
         k = card();
-        k.addView(tv("Sil Süpür", 16, FG, true));
+        k.addView(title(Icon.GIFT, "Sil Süpür"));
         int n = 0;
         if (cp != null) {
             String[] lists = {"featuredCampaignList", "silSupurExtraList"};
@@ -859,17 +922,61 @@ public class MainActivity extends Activity {
 
         k = card();
         if ("post".equals(d.optString("_t"))) {
-            k.addView(tv("Güncel Fatura", 13, DIM, false));
-            k.addView(tv(money(d.optString("amount")), 34, FG, true));
-            String sub = cl(d.optString("monthName"));
-            String co = cl(d.optString("cutOff"));
+            String mn = cl(d.optString("monthName")), co = cl(d.optString("cutOff"));
             int g = d.optInt("kesimTarihiKalanGun", -1);
-            if (!co.isEmpty()) sub += (sub.isEmpty() ? "" : " • ") + "Kesim " + co;
-            if (g >= 0) sub += (sub.isEmpty() ? "" : " • ") + g + " gün kaldı";
-            if (!sub.isEmpty()) k.addView(tv(sub, 13, DIM, false));
+            k.addView(title(Icon.TL, "Güncel Fatura" + (mn.isEmpty() ? "" : "  •  " + mn)));
+            k.addView(tv(money(d.optString("amount")), 36, FG, true), lp(-2, -2, 8));
+            LinearLayout tr = row();
+            tr.addView(kv("Kesim tarihi", co, Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
+            tr.addView(kv("Kalan süre", g >= 0 ? g + " gün" : "", Gravity.END), new LinearLayout.LayoutParams(0, -2, 1));
+            k.addView(tr, lp(-1, -2, 14));
+            if (ap != null) {
+                JSONArray ol = ap.optJSONArray("postpaidOrderList");
+                boolean has = ol != null && ol.length() > 0;
+                LinearLayout ar = row();
+                ar.setGravity(Gravity.CENTER_VERTICAL);
+                ar.addView(new Icon(this, Icon.CARD, DIM), new LinearLayout.LayoutParams(dp(22), dp(22)));
+                LinearLayout ac = col();
+                ac.setPadding(dp(10), 0, 0, 0);
+                ac.addView(tv("Otomatik ödeme talimatı", 13, DIM, false));
+                ac.addView(tv(has ? "Var" : "Yok", 16, has ? FG : DIM, true));
+                if (has) {
+                    JSONObject o = ol.optJSONObject(0);
+                    StringBuilder sb = new StringBuilder();
+                    String[] ks = {"cardNo", "channelName", "orderDate"};
+                    for (String kk : ks) {
+                        JSONObject w = o == null ? null : o.optJSONObject(kk);
+                        String c1 = w == null ? "" : cl(w.optString("content"));
+                        if (!c1.isEmpty()) sb.append(sb.length() > 0 ? " • " : "").append(c1);
+                    }
+                    if (sb.length() > 0) ac.addView(tv(sb.toString(), 12, DIM, false));
+                }
+                ar.addView(ac, new LinearLayout.LayoutParams(0, -2, 1));
+                k.addView(ar, lp(-1, -2, 16));
+            }
+            final LinearLayout box = col();
+            box.setVisibility(View.GONE);
+            final Icon chev = new Icon(this, Icon.DOWN, DIM);
+            LinearLayout hd = row();
+            hd.setGravity(Gravity.CENTER_VERTICAL);
+            hd.setPadding(0, dp(6), 0, dp(6));
+            hd.addView(new Icon(this, Icon.LIST, DIM), new LinearLayout.LayoutParams(dp(22), dp(22)));
+            TextView ht = tv("Fatura detayı", 16, FG, true);
+            ht.setPadding(dp(10), 0, 0, 0);
+            hd.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
+            hd.addView(chev, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            final boolean[] loaded = {false};
+            hd.setOnClickListener(v -> {
+                boolean open = box.getVisibility() == View.VISIBLE;
+                box.setVisibility(open ? View.GONE : View.VISIBLE);
+                chev.animate().rotation(open ? 0 : 180).setDuration(180).start();
+                if (!open && !loaded[0]) { loaded[0] = true; invoiceDetail(box); }
+            });
+            k.addView(hd, lp(-1, -2, 14));
+            k.addView(box);
         } else {
-            k.addView(tv("Bakiye", 13, DIM, false));
-            k.addView(tv(money(d.optString("_bal")), 34, FG, true));
+            k.addView(title(Icon.TL, "Bakiye"));
+            k.addView(tv(money(d.optString("_bal")), 36, FG, true), lp(-2, -2, 8));
         }
         appear(k, body.getChildCount());
         body.addView(k);
