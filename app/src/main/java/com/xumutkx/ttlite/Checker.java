@@ -20,23 +20,38 @@ final class Checker {
     static void schedule(Context c) {
         try {
             JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-            if (js.getPendingJob(1) != null) return;
-            js.schedule(new JobInfo.Builder(1, new ComponentName(c, UsageJob.class))
+            if (js.getPendingJob(1) != null) js.cancel(1); // eski 3 saatlik iş
+            if (js.getPendingJob(3) != null) return;
+            js.schedule(new JobInfo.Builder(3, new ComponentName(c, UsageJob.class))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setPeriodic(3L * 60 * 60 * 1000)
+                    .setPeriodic(60L * 60 * 1000)
                     .setPersisted(true)
+                    .build());
+        } catch (Exception ignored) { }
+    }
+
+    /** Widget eklenince / dokununca: ağ varken tek seferlik yenileme. */
+    static void refreshNow(Context c) {
+        try {
+            JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            js.schedule(new JobInfo.Builder(2, new ComponentName(c, UsageJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setOverrideDeadline(60 * 1000)
                     .build());
         } catch (Exception ignored) { }
     }
 
     static void run(Context c) {
         Store s = new Store(c);
-        if (!s.loggedIn() || !s.getFlag("notif", true)) return;
+        if (!s.loggedIn()) { TTWidget.update(c); return; }
+        boolean notif = s.getFlag("notif", true);
         Api api = new Api(s);
         try {
             JSONObject d = api.usage();
             s.put("snap", d.toString());
             s.put("snapT", String.valueOf(System.currentTimeMillis()));
+            TTWidget.update(c);
+            if (!notif) return;
             List<Row> rows = Row.parse(d);
             for (Row r : rows) {
                 if (r.pct < 0) continue;

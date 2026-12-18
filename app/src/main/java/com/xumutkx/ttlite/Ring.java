@@ -19,10 +19,10 @@ final class Ring extends View {
     Ring(Context c) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
-        bg.setStyle(Paint.Style.STROKE); bg.setStrokeWidth(10 * d); bg.setColor(0xFF262626);
+        bg.setStyle(Paint.Style.STROKE); bg.setStrokeWidth(10 * d); bg.setColor(MainActivity.LINE);
         fg.setStyle(Paint.Style.STROKE); fg.setStrokeWidth(10 * d); fg.setStrokeCap(Paint.Cap.ROUND);
-        t1.setColor(0xFF9AA0A6); t1.setTextSize(14 * d); t1.setTextAlign(Paint.Align.CENTER);
-        t2.setColor(0xFFFFFFFF); t2.setTextSize(20 * d); t2.setTextAlign(Paint.Align.CENTER); t2.setFakeBoldText(true);
+        t1.setColor(MainActivity.DIM); t1.setTextSize(14 * d); t1.setTextAlign(Paint.Align.CENTER);
+        t2.setColor(MainActivity.FG); t2.setTextSize(20 * d); t2.setTextAlign(Paint.Align.CENTER); t2.setFakeBoldText(true);
     }
 
     void set(float leftRatio, String label, String value) {

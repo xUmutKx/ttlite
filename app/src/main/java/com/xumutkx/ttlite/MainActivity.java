@@ -34,7 +34,36 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    static final int BG = 0xFF000000, CARD = 0xFF111111, FG = 0xFFFFFFFF, DIM = 0xFF9AA0A6, ACC = 0xFFFFFFFF, WARN = 0xFFFFB300, BAD = 0xFFFF5252;
+    static final int WARN = 0xFFFFB300, BAD = 0xFFFF5252;
+    // tema renkleri: BG zemin, CARD kart, FG yazı, DIM ikincil yazı, ACC vurgu, ON vurgu üstü yazı,
+    // SUB iç kart, LINE çizgi/halka zemini, OFF pasif sekme, DOT pasif nokta, B1/B2 arkadaki kartlar
+    static int BG, CARD, FG, DIM, ACC, ON, SUB, LINE, OFF, DOT, B1, B2;
+    static boolean LIGHT;
+
+    static void applyTheme(String t) {
+        LIGHT = "light".equals(t);
+        if (LIGHT) {
+            BG = 0xFFF2F3F5; CARD = 0xFFFFFFFF; FG = 0xFF111111; DIM = 0xFF6B7280; ACC = 0xFF111111; ON = 0xFFFFFFFF;
+            SUB = 0xFFF4F5F7; LINE = 0xFFE3E5E8; OFF = 0xFFEDEEF1; DOT = 0xFFD0D3D8; B1 = 0xFFE9EBEE; B2 = 0xFFDFE2E6;
+        } else if ("dark".equals(t)) {
+            BG = 0xFF121212; CARD = 0xFF1E1E1E; FG = 0xFFFFFFFF; DIM = 0xFF9AA0A6; ACC = 0xFFFFFFFF; ON = 0xFF000000;
+            SUB = 0xFF272727; LINE = 0xFF333333; OFF = 0xFF2C2C2C; DOT = 0xFF444444; B1 = 0xFF232323; B2 = 0xFF1A1A1A;
+        } else { // amoled
+            BG = 0xFF000000; CARD = 0xFF111111; FG = 0xFFFFFFFF; DIM = 0xFF9AA0A6; ACC = 0xFFFFFFFF; ON = 0xFF000000;
+            SUB = 0xFF181818; LINE = 0xFF2A2A2A; OFF = 0xFF1C1C1C; DOT = 0xFF333333; B1 = 0xFF141414; B2 = 0xFF0F0F0F;
+        }
+    }
+
+    void applyWindow() {
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
+        int f = 0;
+        if (LIGHT && Build.VERSION.SDK_INT >= 23) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (LIGHT && Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(f);
+        if (root != null) root.setBackgroundColor(BG);
+    }
 
     Store s;
     Api api;
@@ -43,15 +72,15 @@ public class MainActivity extends Activity {
     TextView status;
     int tab = 0;
     String capCtx = "", capVal = "", msisdn = "";
+    boolean inSettings = false;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         s = new Store(this);
         api = new Api(s);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        applyTheme(s.get("theme"));
         root = new FrameLayout(this);
-        root.setBackgroundColor(BG);
+        applyWindow();
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
@@ -98,7 +127,7 @@ public class MainActivity extends Activity {
     }
 
     TextView btn(String t) {
-        TextView v = tv(t, 15, 0xFF000000, true);
+        TextView v = tv(t, 15, ON, true);
         v.setGravity(Gravity.CENTER);
         v.setBackground(rr(ACC, 26));
         v.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -144,7 +173,7 @@ public class MainActivity extends Activity {
     ProgressBar bar(int pct) {
         ProgressBar b = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         int col = pct >= 90 ? BAD : pct >= 70 ? WARN : ACC;
-        LayerDrawable ld = new LayerDrawable(new Drawable[]{rr(0xFF2A2A2A, 4), new ClipDrawable(rr(col, 4), Gravity.START, ClipDrawable.HORIZONTAL)});
+        LayerDrawable ld = new LayerDrawable(new Drawable[]{rr(LINE, 4), new ClipDrawable(rr(col, 4), Gravity.START, ClipDrawable.HORIZONTAL)});
         ld.setId(0, android.R.id.background);
         ld.setId(1, android.R.id.progress);
         b.setProgressDrawable(ld);
@@ -202,6 +231,11 @@ public class MainActivity extends Activity {
         capIn.setVisibility(View.GONE);
         c.addView(capIn, lp(-1, -2, 8));
         final EditText code = field("SMS kodu", InputType.TYPE_CLASS_NUMBER);
+        // klavye (Gboard vb.) gelen SMS kodunu öneri olarak gösterir; izin gerekmez
+        if (Build.VERSION.SDK_INT >= 26) {
+            code.setAutofillHints("smsOTPCode");
+            code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        }
         code.setVisibility(View.GONE);
         c.addView(code, lp(-1, -2, 12));
         final TextView st = tv("", 13, DIM, false);
@@ -284,8 +318,103 @@ public class MainActivity extends Activity {
         });
     }
 
+    View iconBtn(int type, String desc) {
+        Icon i = new Icon(this, type, FG);
+        i.setContentDescription(desc);
+        i.setBackground(rr(CARD, 22));
+        i.setClickable(true);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(44));
+        p.leftMargin = dp(8);
+        i.setLayoutParams(p);
+        int pd = dp(10);
+        i.setPadding(pd, pd, pd, pd);
+        return i;
+    }
+
+    // ---------- ayarlar / hesap ----------
+    void settings() {
+        inSettings = true;
+        root.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        root.addView(sv);
+        LinearLayout c = col();
+        c.setPadding(dp(16), dp(12), dp(16), dp(24));
+        sv.addView(c);
+        LinearLayout h = row();
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        View back = iconBtn(Icon.BACK, "Geri");
+        ((LinearLayout.LayoutParams) back.getLayoutParams()).leftMargin = 0;
+        back.setOnClickListener(v -> { inSettings = false; home(); });
+        h.addView(back);
+        TextView ttl = tv("Ayarlar", 20, FG, true);
+        ttl.setPadding(dp(12), 0, 0, 0);
+        h.addView(ttl);
+        c.addView(h);
+
+        LinearLayout k = card();
+        k.addView(tv("Hesap", 16, FG, true));
+        String nm = s.get("name");
+        k.addView(tv(nm.isEmpty() ? "Türk Telekom hattı" : nm, 15, FG, false), lp(-2, -2, 12));
+        k.addView(tv(fmtNo(s.get("msisdn")), 13, DIM, false), lp(-2, -2, 2));
+        TextView out = tv("Çıkış yap", 15, BAD, true);
+        out.setGravity(Gravity.CENTER);
+        out.setBackground(rr(SUB, 26));
+        out.setPadding(dp(16), dp(14), dp(16), dp(14));
+        out.setOnClickListener(v -> { s.logout(); inSettings = false; TTWidget.update(this); login(); });
+        k.addView(out, lp(-1, -2, 16));
+        appear(k, 0);
+        c.addView(k);
+
+        k = card();
+        k.addView(tv("Tema", 16, FG, true));
+        String cur = s.get("theme");
+        if (cur.isEmpty()) cur = "amoled";
+        String[] ids = {"amoled", "dark", "light"};
+        String[] names = {"AMOLED siyah", "Koyu", "Açık"};
+        int[][] sw = {{0xFF000000, 0xFF111111}, {0xFF121212, 0xFF2A2A2A}, {0xFFF2F3F5, 0xFFFFFFFF}};
+        for (int i = 0; i < 3; i++) {
+            final String id = ids[i];
+            boolean on = id.equals(cur);
+            LinearLayout r = row();
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(rr(on ? SUB : CARD, 16));
+            r.setPadding(dp(12), dp(12), dp(12), dp(12));
+            View chip = new View(this);
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, sw[i]);
+            g.setCornerRadius(dp(12));
+            g.setStroke(dp(1), LINE);
+            chip.setBackground(g);
+            r.addView(chip, new LinearLayout.LayoutParams(dp(28), dp(28)));
+            TextView tn = tv(names[i], 15, FG, on);
+            tn.setPadding(dp(12), 0, 0, 0);
+            r.addView(tn, new LinearLayout.LayoutParams(0, -2, 1));
+            View dot = new View(this);
+            GradientDrawable dg = new GradientDrawable();
+            dg.setShape(GradientDrawable.OVAL);
+            if (on) dg.setColor(ACC); else dg.setStroke(dp(2), DOT);
+            dot.setBackground(dg);
+            r.addView(dot, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            r.setOnClickListener(v -> {
+                s.put("theme", id);
+                applyTheme(id);
+                applyWindow();
+                TTWidget.update(this);
+                settings();
+            });
+            k.addView(r, lp(-1, -2, 8));
+        }
+        appear(k, 1);
+        c.addView(k);
+    }
+
+    @Override public void onBackPressed() {
+        if (inSettings) { inSettings = false; home(); return; }
+        super.onBackPressed();
+    }
+
     // ---------- ana sayfa ----------
     void home() {
+        inSettings = false;
         root.removeAllViews();
         ScrollView sv = new ScrollView(this);
         root.addView(sv);
@@ -301,14 +430,12 @@ public class MainActivity extends Activity {
         tt.addView(tv(nm.isEmpty() ? "TT Lite" : nm, 18, FG, true));
         tt.addView(tv(fmtNo(s.get("msisdn")), 13, DIM, false));
         h.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView rf = tv("Yenile", 14, ACC, true);
-        rf.setPadding(dp(12), dp(8), dp(12), dp(8));
-        rf.setOnClickListener(v -> load());
-        TextView out = tv("Çıkış", 14, DIM, false);
-        out.setPadding(dp(8), dp(8), dp(4), dp(8));
-        out.setOnClickListener(v -> { s.logout(); login(); });
+        final View rf = iconBtn(Icon.REFRESH, "Yenile");
+        rf.setOnClickListener(v -> { v.animate().rotationBy(360).setDuration(500).start(); load(); });
+        View gear = iconBtn(Icon.GEAR, "Ayarlar");
+        gear.setOnClickListener(v -> settings());
         h.addView(rf);
-        h.addView(out);
+        h.addView(gear);
         c.addView(h);
         status = tv("", 12, DIM, false);
         status.setTextIsSelectable(true);
@@ -330,6 +457,7 @@ public class MainActivity extends Activity {
                 d = api.usage();
                 s.put("snap", d.toString());
                 s.put("snapT", String.valueOf(System.currentTimeMillis()));
+                TTWidget.update(this);
             } catch (Api.Err e) {
                 err = (e.code == 401 ? "Oturum açılamadı, Çıkış yapıp tekrar gir.\n" : "") + e.getMessage();
             } catch (Exception e) {
@@ -349,10 +477,10 @@ public class MainActivity extends Activity {
     }
 
     TextView tab(String t, boolean on) {
-        TextView v = tv(t, 14, on ? 0xFF000000 : FG, on);
+        TextView v = tv(t, 14, on ? ON : FG, on);
         v.setGravity(Gravity.CENTER);
         v.setPadding(dp(8), dp(10), dp(8), dp(10));
-        v.setBackground(rr(on ? ACC : 0xFF1C1C1C, 18));
+        v.setBackground(rr(on ? ACC : OFF, 18));
         return v;
     }
 
@@ -376,7 +504,7 @@ public class MainActivity extends Activity {
     /** Tek paketin içeriği: ad, kullanılan/toplam, tarih, halka. */
     View packView(Row r, int idx, int n) {
         LinearLayout c = col();
-        c.setBackground(rr(0xFF181818, 18));
+        c.setBackground(rr(SUB, 18));
         c.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout hd = row();
         hd.setGravity(Gravity.CENTER_VERTICAL);
@@ -391,7 +519,7 @@ public class MainActivity extends Activity {
         ut.addView(kv("Toplam", r.total, Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
         lc.addView(ut);
         View ln = new View(this);
-        ln.setBackgroundColor(0xFF2A2A2A);
+        ln.setBackgroundColor(LINE);
         lc.addView(ln, lp(-1, dp(1), 12));
         lc.addView(kv("Yenileme / Bitiş Tarihi", r.date, Gravity.START), lp(-1, -2, 12));
         mid.addView(lc, new LinearLayout.LayoutParams(0, -2, 1));
@@ -407,7 +535,7 @@ public class MainActivity extends Activity {
             vd.setGravity(Gravity.CENTER);
             for (int i = 0; i < n; i++) {
                 View dv = new View(this);
-                dv.setBackground(rr(i == idx ? ACC : 0xFF333333, 3));
+                dv.setBackground(rr(i == idx ? ACC : DOT, 3));
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(6), dp(6));
                 p.leftMargin = p.rightMargin = dp(3);
                 vd.addView(dv, p);
@@ -424,7 +552,7 @@ public class MainActivity extends Activity {
         int behind = Math.min(2, n - 1);
         for (int i = behind; i >= 1; i--) {
             View b = new View(this);
-            b.setBackground(rr(i == 1 ? 0xFF141414 : 0xFF0F0F0F, 18));
+            b.setBackground(rr(i == 1 ? B1 : B2, 18));
             android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(-1, -1);
             p.topMargin = dp(8 * i);
             p.leftMargin = p.rightMargin = dp(10 * i);
@@ -480,7 +608,7 @@ public class MainActivity extends Activity {
         dots.setGravity(Gravity.CENTER);
         for (int i = 0; i < rows.size(); i++) {
             View dv = new View(this);
-            dv.setBackground(rr(i == tab ? ACC : 0xFF333333, 2));
+            dv.setBackground(rr(i == tab ? ACC : DOT, 2));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(28), dp(4));
             p.leftMargin = p.rightMargin = dp(4);
             dots.addView(dv, p);

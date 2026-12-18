@@ -19,5 +19,5 @@ final class Store {
         return d;
     }
     boolean loggedIn() { return !get("rt").isEmpty(); }
-    void logout() { String d = get("dev"); p.edit().clear().putString("dev", d).apply(); }
+    void logout() { String d = get("dev"), t = get("theme"); p.edit().clear().putString("dev", d).putString("theme", t).apply(); }
 }
