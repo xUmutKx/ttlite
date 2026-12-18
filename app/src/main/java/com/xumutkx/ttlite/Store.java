@@ -19,5 +19,10 @@ final class Store {
         return d;
     }
     boolean loggedIn() { return !get("rt").isEmpty(); }
-    void logout() { String d = get("dev"), t = get("theme"); p.edit().clear().putString("dev", d).putString("theme", t).apply(); }
+    void logout() {
+        String d = get("dev"), t = get("theme");
+        SharedPreferences.Editor e = p.edit();
+        for (String k : p.getAll().keySet()) if (!k.matches("w\\d+_.*")) e.remove(k); // widget ayarları kalsın
+        e.putString("dev", d).putString("theme", t).apply();
+    }
 }

@@ -15,12 +15,35 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <receiver android:name=".TTWidget" android:exported="false" android:label="TT Lite kalan kullanım">
+        <receiver android:name=".TTWidget" android:exported="false" android:label="TT Lite • Liste">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_list"/>
         </receiver>
+        <receiver android:name=".TTWidget$Rings" android:exported="false" android:label="TT Lite • Halkalar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_rings"/>
+        </receiver>
+        <receiver android:name=".TTWidget$Bars" android:exported="false" android:label="TT Lite • Çubuklar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_bars"/>
+        </receiver>
+        <receiver android:name=".TTWidget$Mini" android:exported="false" android:label="TT Lite • Mini halka">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_mini"/>
+        </receiver>
+        <activity android:name=".WidgetConfig" android:exported="true" android:label="Widget ayarları">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
         <service android:name=".UsageJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
     </application>
 </manifest>
