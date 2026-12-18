@@ -21,7 +21,7 @@ final class Row {
             if (v > 1e7) v = v / 1073741824d; else v = v / 1024d; // byte ya da MB
             return f(Math.round(v * 100) / 100d) + " GB";
         }
-        if ("1".equals(um)) return f(Math.round(v / 60d)) + " DK";
+        if ("1".equals(um)) return f(Math.round(v)) + " DK"; // sunucu dakika veriyor (3000DK paket = 3000)
         if ("3".equals(um)) return f(v) + " SMS";
         return f(v);
     }
@@ -59,6 +59,33 @@ final class Row {
         return this;
     }
 
+    /** Metni temel birime çevirir: veri GB, diğerleri olduğu gibi. [değer, birim] */
+    static Object[] base(String t) {
+        if (t == null) return null;
+        String sx = suffix(t).toUpperCase(Locale.ROOT);
+        String n = t.replaceAll("[^0-9,.]", "");
+        // DK/SMS tam sayıdır: "2.887" binlik ayraçlı yazılmış olabilir
+        if (!sx.endsWith("B") && n.matches("\\d{1,3}([.,]\\d{3})+")) n = n.replaceAll("[.,]", "");
+        double v = num(n);
+        if (Double.isNaN(v)) return null;
+        if (sx.equals("MB")) { v /= 1024d; sx = "GB"; }
+        else if (sx.equals("KB")) { v /= 1048576d; sx = "GB"; }
+        else if (sx.equals("TB")) { v *= 1024d; sx = "GB"; }
+        return new Object[]{v, sx};
+    }
+
+    /** Kullanılan + kalan tutarlıysa toplamı ve yüzdeyi onlardan kurar (toplam alanı yanlış/eksik gelebiliyor). */
+    void reconcile() {
+        if (unl) return;
+        Object[] u = base(used), l = base(left), t = base(total);
+        if (u == null || l == null || !u[1].equals(l[1])) return;
+        double uv = (Double) u[0], lv = (Double) l[0], sum = uv + lv;
+        if (sum <= 0) return;
+        boolean bad = t == null || !t[1].equals(u[1]) || Math.abs((Double) t[0] - sum) > Math.max(0.02 * sum, 0.05);
+        if (bad) total = f(Math.round(sum * 100) / 100d) + (((String) u[1]).isEmpty() ? "" : " " + u[1]);
+        pct = (int) Math.round(uv * 100 / sum);
+    }
+
     /** Faturalı: result[] içindeki tek paket. */
     static Row postPack(JSONObject o, String key, String um) {
         Row r = new Row();
@@ -75,6 +102,7 @@ final class Row {
         r.date = date(o.optString("endDate"), true);
         if (r.pct > 100) r.pct = 100;
         if (unlimited(gt, r.name, o.optString("packageType"), o.optString("remaingText")) || huge(g, um)) r.inf();
+        r.reconcile();
         return r;
     }
 
@@ -97,6 +125,7 @@ final class Row {
         r.date = date(e.optString("expiryDate"), true);
         if (r.pct > 100) r.pct = 100;
         if (unlimited(qt, r.name, e.optString("unitType"), e.optString("usedBonusDesc"))) r.inf();
+        r.reconcile();
         return r;
     }
 
@@ -218,6 +247,7 @@ final class Row {
             // toplam satır: sınırsız paket varsa ve (dakika/SMS ya da kalan boş/0 ise) ∞ göster; bildirimlerde "bitti" demesin
             double ln = num(r.left);
             if (allInf || (anyInf && (i > 0 || !ok(r.left) || (!Double.isNaN(ln) && ln == 0)))) { r.inf(); if (r.used.isEmpty()) r.used = ""; }
+            r.reconcile();
             if (!ok(r.left) && !ok(r.total) && r.pct < 0 && r.packs.isEmpty()) continue;
             if (r.pct > 100) r.pct = 100;
             if (r.pct < -1) r.pct = -1;

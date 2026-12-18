@@ -332,6 +332,29 @@ public class MainActivity extends Activity {
     }
 
     // ---------- ayarlar / hesap ----------
+    boolean notifOk() {
+        return Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    void askNotif() {
+        if (notifOk()) return;
+        if (Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale("android.permission.POST_NOTIFICATIONS") || s.getInt("nask", 0) == 0) {
+            s.putInt("nask", 1);
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        } else {
+            // kalıcı reddedildiyse sistem penceresi açılmaz: uygulama bildirim ayarına git
+            try {
+                startActivity(new android.content.Intent("android.settings.APP_NOTIFICATION_SETTINGS")
+                        .putExtra("android.provider.extra.APP_PACKAGE", getPackageName()));
+            } catch (Exception e) { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1); }
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int rc, String[] p, int[] g) {
+        super.onRequestPermissionsResult(rc, p, g);
+        if (inSettings) settings();
+    }
+
     void settings() {
         inSettings = true;
         root.removeAllViews();
@@ -408,7 +431,12 @@ public class MainActivity extends Activity {
 
         k = card();
         k.addView(tv("Bildirimler", 16, FG, true));
-        k.addView(sw("Kullanım bildirimleri", s.getFlag("notif", true), on -> { s.setFlag("notif", on); settings(); }), lp(-1, -2, 10));
+        k.addView(sw("Kullanım bildirimleri", s.getFlag("notif", true), on -> { s.setFlag("notif", on); if (on) askNotif(); settings(); }), lp(-1, -2, 10));
+        if (s.getFlag("notif", true) && !notifOk()) {
+            TextView w = tv("Bildirim izni kapalı, uyarılar gelmez. İzin vermek için dokun.", 12, BAD, false);
+            w.setOnClickListener(v -> askNotif());
+            k.addView(w, lp(-2, -2, 10));
+        }
         if (s.getFlag("notif", true)) {
             k.addView(tv("Ne zaman uyarsın", 13, DIM, false), lp(-2, -2, 12));
             k.addView(seg(Checker.THR_NAMES, s.getInt("nthr", 0), i -> { s.putInt("nthr", i); settings(); }), lp(-1, -2, 8));
@@ -416,6 +444,15 @@ public class MainActivity extends Activity {
             k.addView(tv("Sınırsız paketler için uyarı gelmez. Arka planda saatte bir kontrol edilir.", 12, DIM, false), lp(-2, -2, 8));
         }
         appear(k, 2);
+        c.addView(k);
+
+        k = card();
+        k.addView(tv("Görünüm", 16, FG, true));
+        k.addView(seg(new String[]{"Sekmeli", "Kartlar", "Liste"}, s.getInt("layout", 0), i -> { s.putInt("layout", i); settings(); }), lp(-1, -2, 10));
+        k.addView(tv(new String[]{"İnternet, Dakika ve SMS sekmelerde; yana kaydırarak geç.",
+                "Her tür ayrı kartta, hepsi aynı anda görünür.",
+                "Tüm paketler tek kartta, kalan ve çubukla."}[Math.min(Math.max(s.getInt("layout", 0), 0), 2)], 12, DIM, false), lp(-2, -2, 8));
+        appear(k, 3);
         c.addView(k);
 
         k = card();
@@ -624,6 +661,56 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Görünüm 1: her tür ayrı kart, paketler dikey kaydırılır. */
+    void typeCard(final LinearLayout k, final Row r, final int ti) {
+        k.removeAllViews();
+        k.addView(tv(r.name, 16, FG, true));
+        final List<Row> ps = packsOf(r);
+        if (pk[ti] >= ps.size()) pk[ti] = 0;
+        final android.widget.FrameLayout st = new android.widget.FrameLayout(this);
+        st.setClipChildren(false);
+        k.setClipChildren(false);
+        fillStack(st, ps, pk[ti], 0);
+        k.addView(st, lp(-1, -2, 12));
+        if (ps.size() > 1) k.addView(tv("Diğer paketler için yukarı/aşağı kaydır", 11, DIM, false), lp(-2, -2, 10));
+        if (ps.size() < 2) return;
+        final float[] p0 = {0, 0};
+        k.setOnTouchListener((v, e) -> {
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                p0[0] = e.getX(); p0[1] = e.getY();
+                if (e.getY() >= st.getTop() && e.getY() <= st.getBottom() && v.getParent() != null)
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
+                float dx = e.getX() - p0[0], dy = e.getY() - p0[1];
+                if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > dp(40)) {
+                    int d = dy < 0 ? 1 : -1;
+                    pk[ti] = (pk[ti] + (d > 0 ? 1 : ps.size() - 1)) % ps.size();
+                    fillStack(st, ps, pk[ti], d);
+                }
+            }
+            return true;
+        });
+    }
+
+    /** Görünüm 2: tek kartta tüm paketler, çubuklu liste. */
+    void compactCard(LinearLayout k, List<Row> rows) {
+        k.addView(tv("Kullanım Detayları", 16, FG, true));
+        if (rows.isEmpty()) { k.addView(tv("Kullanım verisi alınamadı", 13, DIM, false), lp(-2, -2, 8)); return; }
+        for (int i = 0; i < rows.size(); i++) {
+            Row r = rows.get(i);
+            k.addView(tv(r.name.toUpperCase(new java.util.Locale("tr")), 12, ACC, true), lp(-2, -2, i == 0 ? 12 : 18));
+            for (Row p : packsOf(r)) {
+                LinearLayout hd = row();
+                hd.setGravity(Gravity.CENTER_VERTICAL);
+                hd.addView(tv(p.pack.isEmpty() ? p.name : p.pack, 14, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
+                hd.addView(tv(p.unl ? Row.INF : p.left + (p.total.isEmpty() ? "" : " / " + p.total), 13, p.unl ? ACC : DIM, p.unl));
+                k.addView(hd, lp(-1, -2, 10));
+                if (!p.unl && p.pct >= 0) k.addView(bar(p.pct));
+                if (!p.date.isEmpty()) k.addView(tv(p.date, 11, DIM, false), lp(-2, -2, 4));
+            }
+        }
+    }
+
     void usageCard(final LinearLayout k, final List<Row> rows) { usageCard(k, rows, 0); }
 
     void usageCard(final LinearLayout k, final List<Row> rows, int hdir) {
@@ -699,10 +786,22 @@ public class MainActivity extends Activity {
         if (body == null) return;
         body.removeAllViews();
 
-        LinearLayout k = card();
-        usageCard(k, Row.parse(d));
-        appear(k, body.getChildCount());
-        body.addView(k);
+        LinearLayout k;
+        List<Row> rs = Row.parse(d);
+        int lay = s.getInt("layout", 0);
+        if (lay == 1 && !rs.isEmpty()) {
+            for (int i = 0; i < rs.size(); i++) {
+                k = card();
+                typeCard(k, rs.get(i), Math.min(i, 2));
+                appear(k, body.getChildCount());
+                body.addView(k);
+            }
+        } else {
+            k = card();
+            if (lay == 2) compactCard(k, rs); else usageCard(k, rs);
+            appear(k, body.getChildCount());
+            body.addView(k);
+        }
 
         if (cm != null && (!cl(cm.optString("startDate")).isEmpty() || !cl(cm.optString("endDate")).isEmpty())) {
             k = card();

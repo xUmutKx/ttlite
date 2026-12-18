@@ -26,7 +26,7 @@ final class Store {
         String d = get("dev"), t = get("theme");
         SharedPreferences.Editor e = p.edit();
         // widget ve uygulama ayarları (tema, bildirim, sıra) kalsın
-        for (String k : p.getAll().keySet()) if (!k.matches("w\\d+_.*|notif|nthr|nss|porder")) e.remove(k);
+        for (String k : p.getAll().keySet()) if (!k.matches("w\\d+_.*|notif|nthr|nss|porder|layout|nask")) e.remove(k);
         e.putString("dev", d).putString("theme", t).apply();
     }
 }
