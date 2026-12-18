@@ -353,7 +353,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int rc, String[] p, int[] g) {
         super.onRequestPermissionsResult(rc, p, g);
-        if (inSettings) { if (sp >= 0) spage(sp); else settings(); }
+        if (inSettings) settings();
     }
 
     int sp = -1; // ayar alt sayfası: -1 menü
@@ -371,145 +371,129 @@ public class MainActivity extends Activity {
         return h;
     }
 
-    LinearLayout menuRow(String t, String val, View.OnClickListener cl) {
-        LinearLayout r = row();
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setBackground(rr(CARD, 18));
-        r.setPadding(dp(18), dp(16), dp(14), dp(16));
-        TextView a = tv(t, 16, FG, true);
-        r.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
-        r.addView(tv(val, 14, DIM, false));
-        Icon ch = new Icon(this, Icon.DOWN, DIM);
-        ch.setRotation(-90);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(22), dp(22));
-        p.leftMargin = dp(6);
-        r.addView(ch, p);
-        r.setOnClickListener(cl);
-        r.setLayoutParams(lp(-1, -2, 10));
+    View prev(int kind) {
+        LinearLayout r = col();
+        r.setPadding(dp(10), dp(8), dp(10), dp(8));
+        r.setBackground(rr(SUB, 14));
+        if (kind == 0) {
+            LinearLayout tb = row();
+            for (int i = 0; i < 3; i++) {
+                View v = new View(this);
+                v.setBackground(rr(i == 0 ? ACC : OFF, 8));
+                LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, dp(10), 1);
+                if (i > 0) q.leftMargin = dp(4);
+                tb.addView(v, q);
+            }
+            r.addView(tb);
+            r.addView(blk(dp(30), -1), lp(-1, dp(30), 6));
+        } else if (kind == 1) {
+            for (int i = 0; i < 3; i++) r.addView(blk(dp(14), -1), lp(-1, dp(14), i == 0 ? 0 : 4));
+        } else {
+            LinearLayout cd = col();
+            cd.setBackground(rr(CARD, 8));
+            cd.setPadding(dp(6), dp(5), dp(6), dp(5));
+            for (int i = 0; i < 3; i++) {
+                LinearLayout w = row();
+                w.addView(blk(dp(4), 1), new LinearLayout.LayoutParams(0, dp(4), 1));
+                View f = blk(dp(4), 1);
+                w.addView(f, new LinearLayout.LayoutParams(0, dp(4), 2 + i));
+                ((LinearLayout.LayoutParams) f.getLayoutParams()).leftMargin = dp(6);
+                cd.addView(w, lp(-1, dp(4), i == 0 ? 0 : 6));
+            }
+            r.addView(cd);
+        }
         return r;
+    }
+
+    View blk(int h, int w) {
+        View v = new View(this);
+        v.setBackground(rr(CARD, 6));
+        return v;
     }
 
     void settings() {
         inSettings = true;
         sp = -1;
         root.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        root.addView(sv);
         LinearLayout c = col();
-        c.setPadding(dp(16), dp(12), dp(16), dp(24));
-        root.addView(c);
+        c.setPadding(dp(16), dp(8), dp(16), dp(16));
+        sv.addView(c);
         c.addView(pageHeader("Ayarlar", v -> { inSettings = false; home(); }));
 
         LinearLayout k = card();
+        k.setPadding(dp(16), dp(12), dp(16), dp(12));
         LinearLayout ar = row();
         ar.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout ac = col();
         String nm = s.get("name");
-        ac.addView(tv(nm.isEmpty() ? "Türk Telekom hattı" : nm, 16, FG, true));
-        ac.addView(tv(fmtNo(s.get("msisdn")), 13, DIM, false), lp(-2, -2, 2));
+        ac.addView(tv(nm.isEmpty() ? "Türk Telekom hattı" : nm, 15, FG, true));
+        ac.addView(tv(fmtNo(s.get("msisdn")), 12, DIM, false), lp(-2, -2, 1));
         ar.addView(ac, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView out = tv("Çıkış yap", 14, BAD, true);
+        TextView out = tv("Çıkış yap", 13, BAD, true);
         out.setGravity(Gravity.CENTER);
-        out.setBackground(rr(SUB, 22));
-        out.setPadding(dp(16), dp(10), dp(16), dp(10));
+        out.setBackground(rr(SUB, 20));
+        out.setPadding(dp(14), dp(8), dp(14), dp(8));
         out.setOnClickListener(v -> { s.logout(); inSettings = false; TTWidget.update(this); login(); });
         ar.addView(out);
         k.addView(ar);
         appear(k, 0);
-        c.addView(k);
+        c.addView(k, lp(-1, -2, 8));
 
-        String th = s.get("theme");
-        String thn = "dark".equals(th) ? "Koyu" : "light".equals(th) ? "Açık" : "AMOLED siyah";
-        String[] lays = {"Sekmeli", "Kartlar", "Liste"};
-        String bn = !s.getFlag("notif", true) ? "Kapalı" : Checker.THR_NAMES[Math.min(Math.max(s.getInt("nthr", 0), 0), Checker.THR_NAMES.length - 1)];
-        View[] rows = {
-            menuRow("Tema", thn, v -> spage(0)),
-            menuRow("Bildirimler", bn, v -> spage(1)),
-            menuRow("Görünüm", lays[Math.min(Math.max(s.getInt("layout", 0), 0), 2)], v -> spage(2)),
-            menuRow("Paket sırası", s.getFlag("porder", false) ? "Operatör sırası" : "Sınırlılar önce", v -> spage(3))
-        };
-        for (int i = 0; i < rows.length; i++) { appear(rows[i], i + 1); c.addView(rows[i]); }
-    }
-
-    void spage(int which) {
-        inSettings = true;
-        sp = which;
-        root.removeAllViews();
-        ScrollView sv = new ScrollView(this);
-        root.addView(sv);
-        LinearLayout c = col();
-        c.setPadding(dp(16), dp(12), dp(16), dp(24));
-        sv.addView(c);
-        String[] ttl = {"Tema", "Bildirimler", "Görünüm", "Paket sırası"};
-        c.addView(pageHeader(ttl[which], v -> settings()));
-        LinearLayout k = card();
-        if (which == 0) {
-        
+        k = card();
+        k.setPadding(dp(16), dp(12), dp(16), dp(12));
+        k.addView(tv("Tema", 14, FG, true));
         String cur = s.get("theme");
         if (cur.isEmpty()) cur = "amoled";
-        String[] ids = {"amoled", "dark", "light"};
-        String[] names = {"AMOLED siyah", "Koyu", "Açık"};
-        int[][] sw = {{0xFF000000, 0xFF111111}, {0xFF121212, 0xFF2A2A2A}, {0xFFF2F3F5, 0xFFFFFFFF}};
-        for (int i = 0; i < 3; i++) {
-            final String id = ids[i];
-            boolean on = id.equals(cur);
-            LinearLayout r = row();
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setBackground(rr(on ? SUB : CARD, 16));
-            r.setPadding(dp(12), dp(12), dp(12), dp(12));
-            View chip = new View(this);
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, sw[i]);
-            g.setCornerRadius(dp(12));
-            g.setStroke(dp(1), LINE);
-            chip.setBackground(g);
-            r.addView(chip, new LinearLayout.LayoutParams(dp(28), dp(28)));
-            TextView tn = tv(names[i], 15, FG, on);
-            tn.setPadding(dp(12), 0, 0, 0);
-            r.addView(tn, new LinearLayout.LayoutParams(0, -2, 1));
-            View dot = new View(this);
-            GradientDrawable dg = new GradientDrawable();
-            dg.setShape(GradientDrawable.OVAL);
-            if (on) dg.setColor(ACC); else dg.setStroke(dp(2), DOT);
-            dot.setBackground(dg);
-            r.addView(dot, new LinearLayout.LayoutParams(dp(18), dp(18)));
-            r.setOnClickListener(v -> {
-                s.put("theme", id);
-                applyTheme(id);
-                applyWindow();
-                TTWidget.update(this);
-                spage(sp);
-            });
-            k.addView(r, lp(-1, -2, 8));
-        }
-        } else if (which == 1) {
-        
-        k.addView(sw("Kullanım bildirimleri", s.getFlag("notif", true), on -> { s.setFlag("notif", on); if (on) askNotif(); spage(sp); }), lp(-1, -2, 10));
+        final String[] ids = {"amoled", "dark", "light"};
+        int sel = 0;
+        for (int i = 0; i < 3; i++) if (ids[i].equals(cur)) sel = i;
+        k.addView(seg(new String[]{"AMOLED", "Koyu", "Açık"}, sel, i -> {
+            s.put("theme", ids[i]);
+            applyTheme(ids[i]);
+            applyWindow();
+            TTWidget.update(this);
+            settings();
+        }), lp(-1, -2, 8));
+        appear(k, 1);
+        c.addView(k, lp(-1, -2, 8));
+
+        k = card();
+        k.setPadding(dp(16), dp(12), dp(16), dp(12));
+        k.addView(sw("Kullanım bildirimleri", s.getFlag("notif", true), on -> { s.setFlag("notif", on); if (on) askNotif(); settings(); }));
         if (s.getFlag("notif", true) && !notifOk()) {
-            TextView w = tv("Bildirim izni kapalı, uyarılar gelmez. İzin vermek için dokun.", 12, BAD, false);
+            TextView w = tv("Bildirim izni kapalı. İzin vermek için dokun.", 12, BAD, false);
             w.setOnClickListener(v -> askNotif());
-            k.addView(w, lp(-2, -2, 10));
+            k.addView(w, lp(-2, -2, 6));
         }
         if (s.getFlag("notif", true)) {
-            k.addView(tv("Ne zaman uyarsın", 13, DIM, false), lp(-2, -2, 12));
-            k.addView(seg(Checker.THR_NAMES, s.getInt("nthr", 0), i -> { s.putInt("nthr", i); spage(sp); }), lp(-1, -2, 8));
-            k.addView(sw("Yeni Sil Süpür hakkı", s.getFlag("nss", true), on -> s.setFlag("nss", on)), lp(-1, -2, 12));
-            k.addView(tv("Sınırsız paketler için uyarı gelmez. Arka planda saatte bir kontrol edilir.", 12, DIM, false), lp(-2, -2, 8));
+            k.addView(seg(Checker.THR_NAMES, s.getInt("nthr", 0), i -> { s.putInt("nthr", i); settings(); }), lp(-1, -2, 8));
+            k.addView(sw("Yeni Sil Süpür hakkı", s.getFlag("nss", true), on -> s.setFlag("nss", on)), lp(-1, -2, 8));
         }
-        } else if (which == 2) {
-        
-        k.addView(seg(new String[]{"Sekmeli", "Kartlar", "Liste"}, s.getInt("layout", 0), i -> { s.putInt("layout", i); spage(sp); }), lp(-1, -2, 10));
-        k.addView(tv(new String[]{"İnternet, Dakika ve SMS sekmelerde; yana kaydırarak geç.",
-                "Her tür ayrı kartta, hepsi aynı anda görünür.",
-                "Tüm paketler tek kartta, kalan ve çubukla."}[Math.min(Math.max(s.getInt("layout", 0), 0), 2)], 12, DIM, false), lp(-2, -2, 8));
-        } else {
-        
+        appear(k, 2);
+        c.addView(k, lp(-1, -2, 8));
+
+        k = card();
+        k.setPadding(dp(16), dp(12), dp(16), dp(12));
+        k.addView(tv("Görünüm", 14, FG, true));
+        int ly = Math.min(Math.max(s.getInt("layout", 0), 0), 2);
+        k.addView(seg(new String[]{"Sekmeli", "Kartlar", "Liste"}, ly, i -> { s.putInt("layout", i); settings(); }), lp(-1, -2, 8));
+        k.addView(prev(ly), lp(-1, -2, 8));
+        appear(k, 3);
+        c.addView(k, lp(-1, -2, 8));
+
+        k = card();
+        k.setPadding(dp(16), dp(12), dp(16), dp(12));
+        k.addView(tv("Paket sırası", 14, FG, true));
         k.addView(seg(new String[]{"Sınırlılar önce", "Operatör sırası"}, s.getFlag("porder", false) ? 1 : 0, i -> {
             s.setFlag("porder", i == 1);
             Row.serverOrder = i == 1;
             TTWidget.update(this);
-            spage(sp);
-        }), lp(-1, -2, 10));
-        }
-        appear(k, 0);
-        c.addView(k);
+            settings();
+        }), lp(-1, -2, 8));
+        appear(k, 4);
+        c.addView(k, lp(-1, -2, 0));
     }
 
     interface On { void set(boolean on); }

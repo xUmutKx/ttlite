@@ -286,13 +286,19 @@ final class Api {
     /** Fatura kalemleri (invoiceDetailList); verilen dönemler sırayla denenir (null = dönem yok). */
     JSONObject invoice(String... periods) throws Exception {
         Err last = null;
+        StringBuilder tried = new StringBuilder();
         for (String per : periods) {
-            for (String pg : new String[]{"0", "1"}) {
-                try {
-                    JSONObject d = moim("GET", "users/invoice?" + (per == null ? "" : "period=" + per + "&") + "currPage=" + pg, null);
-                    JSONArray a = d.optJSONArray("invoiceDetailList");
-                    if (a != null && a.length() > 0) return d;
-                } catch (Err e) { if (e.code == 401) throw e; last = e; }
+            String[] fm = per == null ? new String[]{null} : per.length() == 6
+                ? new String[]{per, per.substring(4) + "%2F" + per.substring(0, 4), per.substring(4) + per.substring(0, 4), per.substring(0, 4) + "-" + per.substring(4), per + "01"}
+                : new String[]{per};
+            for (int f = 0; f < fm.length; f++) {
+                for (String pg : f == 0 ? new String[]{"0", "1"} : new String[]{"0"}) {
+                    try {
+                        JSONObject d = moim("GET", "users/invoice?" + (fm[f] == null ? "" : "period=" + fm[f] + "&") + "currPage=" + pg, null);
+                        JSONArray a2 = d.optJSONArray("invoiceDetailList");
+                        if (a2 != null && a2.length() > 0) return d;
+                    } catch (Err e) { if (e.code == 401) throw e; last = e; }
+                }
             }
         }
         if (last != null) throw last;
