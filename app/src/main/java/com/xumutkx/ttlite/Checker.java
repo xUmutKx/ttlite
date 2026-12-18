@@ -30,6 +30,12 @@ final class Checker {
         } catch (Exception ignored) { }
     }
 
+    static final String[] THR_NAMES = {"%80, %90, bitince", "%90 ve bitince", "Sadece bitince"};
+
+    static int[] thresholds(int i) {
+        return i == 2 ? new int[]{100} : i == 1 ? new int[]{90, 100} : new int[]{80, 90, 100};
+    }
+
     /** Widget eklenince / dokununca: ağ varken tek seferlik yenileme. */
     static void refreshNow(Context c) {
         try {
@@ -53,18 +59,24 @@ final class Checker {
             TTWidget.update(c);
             if (!notif) return;
             List<Row> rows = Row.parse(d);
+            int[] th = thresholds(s.getInt("nthr", 0));
             for (Row r : rows) {
-                if (r.pct < 0) continue;
-                int lvl = r.pct >= 100 ? 100 : r.pct >= 90 ? 90 : r.pct >= 80 ? 80 : 0;
-                String k = "al_" + r.key;
-                int prev = s.getInt(k, 0);
-                if (lvl > prev) {
-                    String t = lvl == 100 ? r.name + " bitti" : r.name + " %" + lvl + " kullanıldı";
-                    post(c, r.key.hashCode(), t, "Kalan: " + r.left + (r.total.isEmpty() ? "" : " / " + r.total));
+                List<Row> ps = r.packs.isEmpty() ? java.util.Collections.singletonList(r) : r.packs;
+                for (Row p : ps) {
+                    if (p.unl || p.pct < 0) continue; // sınırsız paketler için uyarı yok
+                    int lvl = 0;
+                    for (int t : th) if (p.pct >= t) lvl = t;
+                    String k = "al_" + r.key + "_" + Integer.toHexString(p.name.hashCode());
+                    int prev = s.getInt(k, 0);
+                    if (lvl > prev) {
+                        String t = lvl >= 100 ? p.name + " bitti" : p.name + " %" + lvl + " kullanıldı";
+                        post(c, k.hashCode(), t, "Kalan: " + p.left + (p.total.isEmpty() ? "" : " / " + p.total));
+                    }
+                    if (lvl != prev) s.putInt(k, lvl);
                 }
-                if (lvl != prev) s.putInt(k, lvl);
             }
         } catch (Exception ignored) { }
+        if (!s.getFlag("nss", true)) return;
         try {
             JSONObject cp = api.campaigns();
             String seen = s.get("ssSeen");

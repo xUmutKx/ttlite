@@ -29,6 +29,8 @@ final class Row {
     private static String suffix(String t) { return t == null ? "" : t.replaceAll("[0-9.,\\s]", "").trim(); }
 
     static final String INF = "∞";
+    /** false: sınırsız olmayan paketler önce (varsayılan); true: sunucunun sırası. Store açılınca ayarlanır. */
+    static boolean serverOrder = false;
     boolean unl = false;
 
     private static boolean unlimited(String... t) {
@@ -202,6 +204,12 @@ final class Row {
                     }
                 }
                 if (!ok(r.pack) && pk != null && pk.length() > 0) r.pack = first(pk.optJSONObject(0) == null ? "" : pk.optJSONObject(0).optString("packageName"));
+            }
+            if (!serverOrder) {
+                List<Row> lim = new ArrayList<>(), inf = new ArrayList<>();
+                for (Row p : r.packs) (p.unl ? inf : lim).add(p);
+                r.packs.clear(); r.packs.addAll(lim); r.packs.addAll(inf);
+                if (!lim.isEmpty()) { r.pack = lim.get(0).pack; r.date = lim.get(0).date; }
             }
             boolean anyInf = false;
             for (Row p : r.packs) anyInf |= p.unl;

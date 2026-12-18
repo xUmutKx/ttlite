@@ -405,6 +405,58 @@ public class MainActivity extends Activity {
         }
         appear(k, 1);
         c.addView(k);
+
+        k = card();
+        k.addView(tv("Bildirimler", 16, FG, true));
+        k.addView(sw("Kullanım bildirimleri", s.getFlag("notif", true), on -> { s.setFlag("notif", on); settings(); }), lp(-1, -2, 10));
+        if (s.getFlag("notif", true)) {
+            k.addView(tv("Ne zaman uyarsın", 13, DIM, false), lp(-2, -2, 12));
+            k.addView(seg(Checker.THR_NAMES, s.getInt("nthr", 0), i -> { s.putInt("nthr", i); settings(); }), lp(-1, -2, 8));
+            k.addView(sw("Yeni Sil Süpür hakkı", s.getFlag("nss", true), on -> s.setFlag("nss", on)), lp(-1, -2, 12));
+            k.addView(tv("Sınırsız paketler için uyarı gelmez. Arka planda saatte bir kontrol edilir.", 12, DIM, false), lp(-2, -2, 8));
+        }
+        appear(k, 2);
+        c.addView(k);
+
+        k = card();
+        k.addView(tv("Paket sırası", 16, FG, true));
+        k.addView(seg(new String[]{"Sınırlılar önce", "Operatör sırası"}, s.getFlag("porder", false) ? 1 : 0, i -> {
+            s.setFlag("porder", i == 1);
+            Row.serverOrder = i == 1;
+            TTWidget.update(this);
+            settings();
+        }), lp(-1, -2, 10));
+        appear(k, 3);
+        c.addView(k);
+    }
+
+    interface On { void set(boolean on); }
+    interface Pick { void at(int i); }
+
+    View sw(String t, boolean on, On cb) {
+        Switch w = new Switch(this);
+        w.setText(t);
+        w.setTextColor(FG);
+        w.setTextSize(15);
+        w.setChecked(on);
+        w.setOnCheckedChangeListener((bv, x) -> cb.set(x));
+        return w;
+    }
+
+    View seg(String[] names, int sel, Pick cb) {
+        LinearLayout r = row();
+        for (int i = 0; i < names.length; i++) {
+            final int fi = i;
+            TextView t = tv(names[i], 13, i == sel ? ON : FG, i == sel);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(6), dp(10), dp(6), dp(10));
+            t.setBackground(rr(i == sel ? ACC : OFF, 16));
+            t.setOnClickListener(v -> cb.at(fi));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i > 0) p.leftMargin = dp(6);
+            r.addView(t, p);
+        }
+        return r;
     }
 
     @Override public void onBackPressed() {
@@ -723,16 +775,5 @@ public class MainActivity extends Activity {
         appear(k, body.getChildCount());
         body.addView(k);
 
-        k = card();
-        Switch sw = new Switch(this);
-        sw.setText("Kullanım bildirimleri");
-        sw.setTextColor(FG);
-        sw.setTextSize(15);
-        sw.setChecked(s.getFlag("notif", true));
-        sw.setOnCheckedChangeListener((bv, on) -> s.setFlag("notif", on));
-        k.addView(sw);
-        k.addView(tv("%80, %90 ve %100 eşiklerinde ve yeni Sil Süpür hakkında, arka planda 3 saatte bir kontrol eder.", 12, DIM, false), lp(-2, -2, 6));
-        appear(k, body.getChildCount());
-        body.addView(k);
     }
 }
