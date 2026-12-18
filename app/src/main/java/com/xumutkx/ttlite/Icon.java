@@ -24,7 +24,8 @@ final class Icon extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        float w = getWidth(), h = getHeight(), s = Math.min(w, h), cx = w / 2f, cy = h / 2f;
+        float w = getWidth() - getPaddingLeft() - getPaddingRight(), h = getHeight() - getPaddingTop() - getPaddingBottom();
+        float s = Math.min(w, h), cx = getPaddingLeft() + w / 2f, cy = getPaddingTop() + h / 2f;
         float u = s / 24f; // 24 birimlik ızgara
         p.setStrokeWidth(2f * u);
         path.reset();

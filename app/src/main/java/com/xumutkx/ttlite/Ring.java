@@ -42,7 +42,7 @@ final class Ring extends View {
         Matrix m = new Matrix(); m.setRotate(-90, w / 2f, h / 2f); g.setLocalMatrix(m);
         fg.setShader(g);
         float tw = w - 2 * fg.getStrokeWidth() - 12 * d;
-        t2.setTextSize(20 * d);
+        t2.setTextSize(("∞".equals(value) ? 40 : 20) * d);
         while (t2.measureText(value) > tw && t2.getTextSize() > 10 * d) t2.setTextSize(t2.getTextSize() - d);
     }
 

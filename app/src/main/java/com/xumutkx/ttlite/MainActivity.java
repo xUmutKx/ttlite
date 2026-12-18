@@ -323,10 +323,10 @@ public class MainActivity extends Activity {
         i.setContentDescription(desc);
         i.setBackground(rr(CARD, 22));
         i.setClickable(true);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(44));
-        p.leftMargin = dp(8);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(34), dp(34));
+        p.leftMargin = dp(6);
         i.setLayoutParams(p);
-        int pd = dp(10);
+        int pd = dp(8);
         i.setPadding(pd, pd, pd, pd);
         return i;
     }
@@ -528,8 +528,7 @@ public class MainActivity extends Activity {
         rp.leftMargin = dp(10);
         mid.addView(ring, rp);
         c.addView(mid, lp(-1, -2, 12));
-        boolean unl = "Sınırsız".equals(r.left);
-        ring.set(unl ? 1f : r.pct < 0 ? 0f : (100 - r.pct) / 100f, "Kalan", r.left);
+        ring.set(r.unl ? 1f : r.pct < 0 ? 0f : (100 - r.pct) / 100f, "Kalan", r.left);
         if (n > 1) {
             LinearLayout vd = row();
             vd.setGravity(Gravity.CENTER);

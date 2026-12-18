@@ -28,9 +28,33 @@ final class Row {
 
     private static String suffix(String t) { return t == null ? "" : t.replaceAll("[0-9.,\\s]", "").trim(); }
 
+    static final String INF = "∞";
+    boolean unl = false;
+
     private static boolean unlimited(String... t) {
-        for (String x : t) if (x != null && x.toLowerCase(new Locale("tr")).contains("sınırsız")) return true;
+        for (String x : t) {
+            if (x == null) continue;
+            String l = x.toLowerCase(new Locale("tr"));
+            if (l.contains("sınırsız") || l.contains("sinirsiz") || l.contains("limitsiz") || l.contains("unlimited") || l.contains("∞")) return true;
+        }
         return false;
+    }
+
+    /** Çok büyük kota (ör. 999999 GB / dk) da sınırsız sayılır. */
+    private static boolean huge(double g, String um) {
+        if (Double.isNaN(g)) return false;
+        if ("2".equals(um)) return g >= 1e15 || (g < 1e7 && g >= 1e6); // ~1 PB byte ya da ~1 TB MB
+        if ("1".equals(um)) return g >= 6e6; // 100.000 dk üstü
+        if ("3".equals(um)) return g >= 1e5;
+        return false;
+    }
+
+    private Row inf() {
+        unl = true;
+        left = INF;
+        total = INF;
+        pct = -1;
+        return this;
     }
 
     /** Faturalı: result[] içindeki tek paket. */
@@ -45,10 +69,10 @@ final class Row {
         r.used = first(at, unit(a, um));
         r.left = first(o.optString("remaingText"));
         if (!ok(r.left) && g > 0 && !Double.isNaN(a)) r.left = unit(Math.max(0, g - a), um);
-        if (unlimited(gt, r.name) && !ok(r.left)) r.left = "Sınırsız";
         if (g > 0 && !Double.isNaN(a)) r.pct = (int) Math.round(a * 100 / g);
         r.date = date(o.optString("endDate"), true);
         if (r.pct > 100) r.pct = 100;
+        if (unlimited(gt, r.name, o.optString("packageType"), o.optString("remaingText")) || huge(g, um)) r.inf();
         return r;
     }
 
@@ -68,9 +92,9 @@ final class Row {
             if (!Double.isNaN(l)) r.left = f(Math.round(Math.max(0, l) * 100) / 100d) + (sx.isEmpty() ? "" : " " + sx);
         }
         if (!ok(r.left) && e.has("remaining")) r.left = f(e.optDouble("remaining")) + (sx.isEmpty() ? "" : " " + sx);
-        if (unlimited(qt, r.name) && !ok(r.left)) r.left = "Sınırsız";
         r.date = date(e.optString("expiryDate"), true);
         if (r.pct > 100) r.pct = 100;
+        if (unlimited(qt, r.name, e.optString("unitType"), e.optString("usedBonusDesc"))) r.inf();
         return r;
     }
 
@@ -179,6 +203,13 @@ final class Row {
                 }
                 if (!ok(r.pack) && pk != null && pk.length() > 0) r.pack = first(pk.optJSONObject(0) == null ? "" : pk.optJSONObject(0).optString("packageName"));
             }
+            boolean anyInf = false;
+            for (Row p : r.packs) anyInf |= p.unl;
+            boolean allInf = anyInf;
+            for (Row p : r.packs) allInf &= p.unl;
+            // toplam satır: sınırsız paket varsa ve (dakika/SMS ya da kalan boş/0 ise) ∞ göster; bildirimlerde "bitti" demesin
+            double ln = num(r.left);
+            if (allInf || (anyInf && (i > 0 || !ok(r.left) || (!Double.isNaN(ln) && ln == 0)))) { r.inf(); if (r.used.isEmpty()) r.used = ""; }
             if (!ok(r.left) && !ok(r.total) && r.pct < 0 && r.packs.isEmpty()) continue;
             if (r.pct > 100) r.pct = 100;
             if (r.pct < -1) r.pct = -1;

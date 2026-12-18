@@ -54,6 +54,7 @@ public class TTWidget extends AppWidgetProvider {
                             if (left.isEmpty() && !r.packs.isEmpty()) left = r.packs.get(0).left;
                             v.setTextViewText(val[i], left.isEmpty() ? "—" : left);
                             String tot = r.total.isEmpty() ? "" : "/ " + r.total;
+                            if (r.unl) tot = "Sınırsız";
                             if (r.packs.size() > 1) tot = r.packs.size() + " paket";
                             v.setTextViewText(tt[i], tot);
                             if (r.pct >= 90) v.setTextColor(val[i], r.pct >= 100 ? MainActivity.BAD : MainActivity.WARN);
