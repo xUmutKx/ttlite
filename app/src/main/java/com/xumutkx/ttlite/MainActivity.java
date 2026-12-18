@@ -1096,9 +1096,9 @@ public class MainActivity extends Activity {
             top.addView(rc);
             Icon ch = new Icon(this, Icon.DOWN, DIM);
             ch.setRotation(-90);
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(22), dp(22));
-            cp.leftMargin = dp(6);
-            top.addView(ch, cp);
+            LinearLayout.LayoutParams chp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            chp.leftMargin = dp(6);
+            top.addView(ch, chp);
             k.addView(top);
             k.setOnClickListener(v -> billPage());
         } else {
