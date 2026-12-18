@@ -72,7 +72,8 @@ public class MainActivity extends Activity {
     TextView status;
     int tab = 0;
     String capCtx = "", capVal = "", msisdn = "";
-    boolean inSettings = false;
+    boolean inSettings = false, inBill = false;
+    JSONObject lastD;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -352,44 +353,96 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int rc, String[] p, int[] g) {
         super.onRequestPermissionsResult(rc, p, g);
-        if (inSettings) settings();
+        if (inSettings) { if (sp >= 0) spage(sp); else settings(); }
+    }
+
+    int sp = -1; // ayar alt sayfası: -1 menü
+
+    LinearLayout pageHeader(String title, View.OnClickListener back) {
+        LinearLayout h = row();
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        View b = iconBtn(Icon.BACK, "Geri");
+        ((LinearLayout.LayoutParams) b.getLayoutParams()).leftMargin = 0;
+        b.setOnClickListener(back);
+        h.addView(b);
+        TextView ttl = tv(title, 20, FG, true);
+        ttl.setPadding(dp(12), 0, 0, 0);
+        h.addView(ttl);
+        return h;
+    }
+
+    LinearLayout menuRow(String t, String val, View.OnClickListener cl) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBackground(rr(CARD, 18));
+        r.setPadding(dp(18), dp(16), dp(14), dp(16));
+        TextView a = tv(t, 16, FG, true);
+        r.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(tv(val, 14, DIM, false));
+        Icon ch = new Icon(this, Icon.DOWN, DIM);
+        ch.setRotation(-90);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(22), dp(22));
+        p.leftMargin = dp(6);
+        r.addView(ch, p);
+        r.setOnClickListener(cl);
+        r.setLayoutParams(lp(-1, -2, 10));
+        return r;
     }
 
     void settings() {
         inSettings = true;
+        sp = -1;
+        root.removeAllViews();
+        LinearLayout c = col();
+        c.setPadding(dp(16), dp(12), dp(16), dp(24));
+        root.addView(c);
+        c.addView(pageHeader("Ayarlar", v -> { inSettings = false; home(); }));
+
+        LinearLayout k = card();
+        LinearLayout ar = row();
+        ar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout ac = col();
+        String nm = s.get("name");
+        ac.addView(tv(nm.isEmpty() ? "Türk Telekom hattı" : nm, 16, FG, true));
+        ac.addView(tv(fmtNo(s.get("msisdn")), 13, DIM, false), lp(-2, -2, 2));
+        ar.addView(ac, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView out = tv("Çıkış yap", 14, BAD, true);
+        out.setGravity(Gravity.CENTER);
+        out.setBackground(rr(SUB, 22));
+        out.setPadding(dp(16), dp(10), dp(16), dp(10));
+        out.setOnClickListener(v -> { s.logout(); inSettings = false; TTWidget.update(this); login(); });
+        ar.addView(out);
+        k.addView(ar);
+        appear(k, 0);
+        c.addView(k);
+
+        String th = s.get("theme");
+        String thn = "dark".equals(th) ? "Koyu" : "light".equals(th) ? "Açık" : "AMOLED siyah";
+        String[] lays = {"Sekmeli", "Kartlar", "Liste"};
+        String bn = !s.getFlag("notif", true) ? "Kapalı" : Checker.THR_NAMES[Math.min(Math.max(s.getInt("nthr", 0), 0), Checker.THR_NAMES.length - 1)];
+        View[] rows = {
+            menuRow("Tema", thn, v -> spage(0)),
+            menuRow("Bildirimler", bn, v -> spage(1)),
+            menuRow("Görünüm", lays[Math.min(Math.max(s.getInt("layout", 0), 0), 2)], v -> spage(2)),
+            menuRow("Paket sırası", s.getFlag("porder", false) ? "Operatör sırası" : "Sınırlılar önce", v -> spage(3))
+        };
+        for (int i = 0; i < rows.length; i++) { appear(rows[i], i + 1); c.addView(rows[i]); }
+    }
+
+    void spage(int which) {
+        inSettings = true;
+        sp = which;
         root.removeAllViews();
         ScrollView sv = new ScrollView(this);
         root.addView(sv);
         LinearLayout c = col();
         c.setPadding(dp(16), dp(12), dp(16), dp(24));
         sv.addView(c);
-        LinearLayout h = row();
-        h.setGravity(Gravity.CENTER_VERTICAL);
-        View back = iconBtn(Icon.BACK, "Geri");
-        ((LinearLayout.LayoutParams) back.getLayoutParams()).leftMargin = 0;
-        back.setOnClickListener(v -> { inSettings = false; home(); });
-        h.addView(back);
-        TextView ttl = tv("Ayarlar", 20, FG, true);
-        ttl.setPadding(dp(12), 0, 0, 0);
-        h.addView(ttl);
-        c.addView(h);
-
+        String[] ttl = {"Tema", "Bildirimler", "Görünüm", "Paket sırası"};
+        c.addView(pageHeader(ttl[which], v -> settings()));
         LinearLayout k = card();
-        k.addView(tv("Hesap", 16, FG, true));
-        String nm = s.get("name");
-        k.addView(tv(nm.isEmpty() ? "Türk Telekom hattı" : nm, 15, FG, false), lp(-2, -2, 12));
-        k.addView(tv(fmtNo(s.get("msisdn")), 13, DIM, false), lp(-2, -2, 2));
-        TextView out = tv("Çıkış yap", 15, BAD, true);
-        out.setGravity(Gravity.CENTER);
-        out.setBackground(rr(SUB, 26));
-        out.setPadding(dp(16), dp(14), dp(16), dp(14));
-        out.setOnClickListener(v -> { s.logout(); inSettings = false; TTWidget.update(this); login(); });
-        k.addView(out, lp(-1, -2, 16));
-        appear(k, 0);
-        c.addView(k);
-
-        k = card();
-        k.addView(tv("Tema", 16, FG, true));
+        if (which == 0) {
+        
         String cur = s.get("theme");
         if (cur.isEmpty()) cur = "amoled";
         String[] ids = {"amoled", "dark", "light"};
@@ -422,16 +475,13 @@ public class MainActivity extends Activity {
                 applyTheme(id);
                 applyWindow();
                 TTWidget.update(this);
-                settings();
+                spage(sp);
             });
             k.addView(r, lp(-1, -2, 8));
         }
-        appear(k, 1);
-        c.addView(k);
-
-        k = card();
-        k.addView(tv("Bildirimler", 16, FG, true));
-        k.addView(sw("Kullanım bildirimleri", s.getFlag("notif", true), on -> { s.setFlag("notif", on); if (on) askNotif(); settings(); }), lp(-1, -2, 10));
+        } else if (which == 1) {
+        
+        k.addView(sw("Kullanım bildirimleri", s.getFlag("notif", true), on -> { s.setFlag("notif", on); if (on) askNotif(); spage(sp); }), lp(-1, -2, 10));
         if (s.getFlag("notif", true) && !notifOk()) {
             TextView w = tv("Bildirim izni kapalı, uyarılar gelmez. İzin vermek için dokun.", 12, BAD, false);
             w.setOnClickListener(v -> askNotif());
@@ -439,31 +489,26 @@ public class MainActivity extends Activity {
         }
         if (s.getFlag("notif", true)) {
             k.addView(tv("Ne zaman uyarsın", 13, DIM, false), lp(-2, -2, 12));
-            k.addView(seg(Checker.THR_NAMES, s.getInt("nthr", 0), i -> { s.putInt("nthr", i); settings(); }), lp(-1, -2, 8));
+            k.addView(seg(Checker.THR_NAMES, s.getInt("nthr", 0), i -> { s.putInt("nthr", i); spage(sp); }), lp(-1, -2, 8));
             k.addView(sw("Yeni Sil Süpür hakkı", s.getFlag("nss", true), on -> s.setFlag("nss", on)), lp(-1, -2, 12));
             k.addView(tv("Sınırsız paketler için uyarı gelmez. Arka planda saatte bir kontrol edilir.", 12, DIM, false), lp(-2, -2, 8));
         }
-        appear(k, 2);
-        c.addView(k);
-
-        k = card();
-        k.addView(tv("Görünüm", 16, FG, true));
-        k.addView(seg(new String[]{"Sekmeli", "Kartlar", "Liste"}, s.getInt("layout", 0), i -> { s.putInt("layout", i); settings(); }), lp(-1, -2, 10));
+        } else if (which == 2) {
+        
+        k.addView(seg(new String[]{"Sekmeli", "Kartlar", "Liste"}, s.getInt("layout", 0), i -> { s.putInt("layout", i); spage(sp); }), lp(-1, -2, 10));
         k.addView(tv(new String[]{"İnternet, Dakika ve SMS sekmelerde; yana kaydırarak geç.",
                 "Her tür ayrı kartta, hepsi aynı anda görünür.",
                 "Tüm paketler tek kartta, kalan ve çubukla."}[Math.min(Math.max(s.getInt("layout", 0), 0), 2)], 12, DIM, false), lp(-2, -2, 8));
-        appear(k, 3);
-        c.addView(k);
-
-        k = card();
-        k.addView(tv("Paket sırası", 16, FG, true));
+        } else {
+        
         k.addView(seg(new String[]{"Sınırlılar önce", "Operatör sırası"}, s.getFlag("porder", false) ? 1 : 0, i -> {
             s.setFlag("porder", i == 1);
             Row.serverOrder = i == 1;
             TTWidget.update(this);
-            settings();
+            spage(sp);
         }), lp(-1, -2, 10));
-        appear(k, 3);
+        }
+        appear(k, 0);
         c.addView(k);
     }
 
@@ -497,13 +542,15 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (inSettings) { inSettings = false; home(); return; }
+        if (inSettings) { if (sp >= 0) settings(); else { inSettings = false; home(); } return; }
+        if (inBill) { inBill = false; home(); return; }
         super.onBackPressed();
     }
 
     // ---------- ana sayfa ----------
     void home() {
         inSettings = false;
+        inBill = false;
         root.removeAllViews();
         ScrollView sv = new ScrollView(this);
         root.addView(sv);
@@ -602,13 +649,16 @@ public class MainActivity extends Activity {
 
     JSONObject ap;
 
-    void invoiceDetail(final LinearLayout box) {
+    static final String[] MFULL = {"Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"};
+    static final String[] MSHORT = {"Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"};
+
+    void fillInvoice(final LinearLayout box, final String[] periods) {
         box.removeAllViews();
         box.addView(tv("Yükleniyor…", 13, DIM, false));
         bg(() -> {
             JSONObject iv = null;
             String err = null;
-            try { iv = api.invoice(); } catch (Exception e) { err = e.getMessage() == null ? "Hata" : e.getMessage(); }
+            try { iv = api.invoice(periods); } catch (Exception e) { err = e.getMessage() == null ? "Hata" : e.getMessage(); }
             final JSONObject fi = iv;
             final String fe = err;
             ui(() -> {
@@ -620,20 +670,125 @@ public class MainActivity extends Activity {
                     if (g == null) continue;
                     JSONArray it = g.optJSONArray("items");
                     if (it == null || it.length() == 0) continue;
-                    box.addView(tv(hdr(cl(g.optString("header"))), 13, DIM, true), lp(-2, -2, 12));
+                    box.addView(tv(hdr(cl(g.optString("header"))), 13, DIM, true), lp(-2, -2, box.getChildCount() == 0 ? 0 : 14));
                     for (int j = 0; j < it.length(); j++) {
                         JSONObject o = it.optJSONObject(j);
                         if (o == null) continue;
                         LinearLayout rw = row();
-                        TextView l = tv(cl(o.optString("itemDescription")), 14, FG, false);
-                        rw.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+                        rw.addView(tv(cl(o.optString("itemDescription")), 14, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
                         rw.addView(tv(money(o.optString("invoiceAmount")), 14, FG, false));
                         box.addView(rw, lp(-1, -2, 6));
                     }
                 }
-                if (box.getChildCount() == 0) box.addView(tv("Fatura kalemi yok", 13, DIM, false));
+                if (box.getChildCount() == 0) box.addView(tv("Bu dönem için fatura kalemi yok", 13, DIM, false));
             });
         });
+    }
+
+    View autoPayRow() {
+        if (ap == null) return null;
+        JSONArray ol = ap.optJSONArray("postpaidOrderList");
+        boolean has = ol != null && ol.length() > 0;
+        LinearLayout ar = row();
+        ar.setGravity(Gravity.CENTER_VERTICAL);
+        ar.addView(new Icon(this, Icon.CARD, DIM), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        LinearLayout ac = col();
+        ac.setPadding(dp(10), 0, 0, 0);
+        ac.addView(tv("Otomatik ödeme talimatı", 13, DIM, false));
+        ac.addView(tv(has ? "Var" : "Yok", 16, has ? FG : DIM, true));
+        if (has) {
+            JSONObject o = ol.optJSONObject(0);
+            StringBuilder sb = new StringBuilder();
+            for (String kk : new String[]{"cardNo", "channelName", "orderDate"}) {
+                JSONObject w = o == null ? null : o.optJSONObject(kk);
+                String c1 = w == null ? "" : cl(w.optString("content"));
+                if (!c1.isEmpty()) sb.append(sb.length() > 0 ? " • " : "").append(c1);
+            }
+            if (sb.length() > 0) ac.addView(tv(sb.toString(), 12, DIM, false));
+        }
+        ar.addView(ac, new LinearLayout.LayoutParams(0, -2, 1));
+        return ar;
+    }
+
+    void billPage() {
+        final JSONObject d = lastD;
+        if (d == null) return;
+        inBill = true;
+        root.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        root.addView(sv);
+        LinearLayout c = col();
+        c.setPadding(dp(16), dp(12), dp(16), dp(24));
+        sv.addView(c);
+        c.addView(pageHeader("Fatura", v -> { inBill = false; home(); }));
+
+        String co = cl(d.optString("cutOff"));
+        int cm = -1, cy;
+        for (int i = 0; i < 12; i++) if (co.contains(MFULL[i])) cm = i;
+        java.util.regex.Matcher ym = java.util.regex.Pattern.compile("(20\\d\\d)").matcher(co);
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        cy = ym.find() ? Integer.parseInt(ym.group(1)) : now.get(java.util.Calendar.YEAR);
+        if (cm < 0) cm = now.get(java.util.Calendar.MONTH);
+
+        LinearLayout k = card();
+        String mn = cl(d.optString("monthName"));
+        k.addView(title(Icon.TL, "Güncel Fatura" + (mn.isEmpty() ? "" : "  •  " + mn)));
+        k.addView(tv(money(d.optString("amount")), 36, FG, true), lp(-2, -2, 8));
+        int g = d.optInt("kesimTarihiKalanGun", -1);
+        LinearLayout tr = row();
+        tr.addView(kv("Kesim tarihi", co, Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
+        tr.addView(kv("Kalan süre", g >= 0 ? g + " gün" : "", Gravity.END), new LinearLayout.LayoutParams(0, -2, 1));
+        k.addView(tr, lp(-1, -2, 12));
+        View apr = autoPayRow();
+        if (apr != null) k.addView(apr, lp(-1, -2, 14));
+        appear(k, 0);
+        c.addView(k);
+
+        k = card();
+        k.addView(title(Icon.LIST, "Dönemler"));
+        final TextView[] chips = new TextView[12];
+        final String[][] per = new String[12][];
+        final LinearLayout items = card();
+        items.setPadding(dp(18), dp(16), dp(18), dp(16));
+        final LinearLayout box = col();
+        for (int r = 0; r < 3; r++) {
+            LinearLayout rw = row();
+            for (int j = 0; j < 4; j++) {
+                final int i = r * 4 + j;
+                int mm = cm - i, yy = cy;
+                while (mm < 0) { mm += 12; yy--; }
+                String cur = yy + String.format(java.util.Locale.US, "%02d", mm + 1);
+                int pm = mm - 1, py = yy;
+                if (pm < 0) { pm = 11; py--; }
+                String prv = py + String.format(java.util.Locale.US, "%02d", pm + 1);
+                per[i] = i == 0 ? new String[]{cur, prv, null} : new String[]{cur};
+                TextView ch = tv(MSHORT[mm] + " " + (yy % 100), 13, i == 0 ? ON : FG, i == 0);
+                ch.setGravity(Gravity.CENTER);
+                ch.setPadding(dp(4), dp(10), dp(4), dp(10));
+                ch.setBackground(rr(i == 0 ? ACC : OFF, 16));
+                chips[i] = ch;
+                ch.setOnClickListener(v -> {
+                    for (int x = 0; x < 12; x++) {
+                        chips[x].setTextColor(x == i ? ON : FG);
+                        chips[x].setTypeface(null, x == i ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                        chips[x].setBackground(rr(x == i ? ACC : OFF, 16));
+                    }
+                    fillInvoice(box, per[i]);
+                });
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
+                if (j > 0) cp.leftMargin = dp(6);
+                rw.addView(ch, cp);
+            }
+            k.addView(rw, lp(-1, -2, 10));
+        }
+        appear(k, 1);
+        c.addView(k);
+
+        items.addView(title(Icon.DOC, "Kalemler"));
+        items.addView(box, lp(-1, -2, 12));
+        appear(items, 2);
+        c.addView(items);
+        fillInvoice(box, per[0]);
     }
 
     LinearLayout kv(String k, String v, int gravity) {
@@ -847,6 +1002,7 @@ public class MainActivity extends Activity {
 
     void render(JSONObject d, JSONObject cp, JSONObject cm) {
         if (body == null) return;
+        lastD = d;
         body.removeAllViews();
 
         LinearLayout k;
@@ -869,14 +1025,17 @@ public class MainActivity extends Activity {
         if (cm != null && (!cl(cm.optString("startDate")).isEmpty() || !cl(cm.optString("endDate")).isEmpty())) {
             k = card();
             String lb = cl(cm.optString("commitmentLabel"));
-            k.addView(title(Icon.DOC, lb.isEmpty() ? "Tarife Taahhüdünüz" : lb));
+            int rd = cm.optInt("remainingDay", -1);
+            LinearLayout th = row();
+            th.setGravity(Gravity.CENTER_VERTICAL);
+            th.addView(title(Icon.DOC, lb.isEmpty() ? "Tarife Taahhüdünüz" : lb), new LinearLayout.LayoutParams(0, -2, 1));
+            if (rd >= 0) th.addView(tv(rd + " gün kaldı", 13, DIM, false));
+            k.addView(th);
             LinearLayout tr = row();
             String sl = cl(cm.optString("startDateLabel")), el = cl(cm.optString("endDateLabel"));
             tr.addView(kv(sl.isEmpty() ? "Taahhüt Başlangıç" : sl, Row.date(cm.optString("startDate"), false), Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
             tr.addView(kv(el.isEmpty() ? "Taahhüt Bitiş" : el, Row.date(cm.optString("endDate"), false), Gravity.END), new LinearLayout.LayoutParams(0, -2, 1));
-            k.addView(tr, lp(-1, -2, 12));
-            int rd = cm.optInt("remainingDay", -1);
-            if (rd >= 0) k.addView(tv(rd + " gün kaldı", 12, DIM, false), lp(-2, -2, 8));
+            k.addView(tr, lp(-1, -2, 10));
             appear(k, body.getChildCount());
             body.addView(k);
         }
@@ -922,61 +1081,29 @@ public class MainActivity extends Activity {
 
         k = card();
         if ("post".equals(d.optString("_t"))) {
-            String mn = cl(d.optString("monthName")), co = cl(d.optString("cutOff"));
+            String mn = cl(d.optString("monthName")), co = cl(d.optString("cutOff")).replaceAll("\\s*\\d{1,2}:\\d{2}$", "");
             int g = d.optInt("kesimTarihiKalanGun", -1);
-            k.addView(title(Icon.TL, "Güncel Fatura" + (mn.isEmpty() ? "" : "  •  " + mn)));
-            k.addView(tv(money(d.optString("amount")), 36, FG, true), lp(-2, -2, 8));
-            LinearLayout tr = row();
-            tr.addView(kv("Kesim tarihi", co, Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
-            tr.addView(kv("Kalan süre", g >= 0 ? g + " gün" : "", Gravity.END), new LinearLayout.LayoutParams(0, -2, 1));
-            k.addView(tr, lp(-1, -2, 14));
-            if (ap != null) {
-                JSONArray ol = ap.optJSONArray("postpaidOrderList");
-                boolean has = ol != null && ol.length() > 0;
-                LinearLayout ar = row();
-                ar.setGravity(Gravity.CENTER_VERTICAL);
-                ar.addView(new Icon(this, Icon.CARD, DIM), new LinearLayout.LayoutParams(dp(22), dp(22)));
-                LinearLayout ac = col();
-                ac.setPadding(dp(10), 0, 0, 0);
-                ac.addView(tv("Otomatik ödeme talimatı", 13, DIM, false));
-                ac.addView(tv(has ? "Var" : "Yok", 16, has ? FG : DIM, true));
-                if (has) {
-                    JSONObject o = ol.optJSONObject(0);
-                    StringBuilder sb = new StringBuilder();
-                    String[] ks = {"cardNo", "channelName", "orderDate"};
-                    for (String kk : ks) {
-                        JSONObject w = o == null ? null : o.optJSONObject(kk);
-                        String c1 = w == null ? "" : cl(w.optString("content"));
-                        if (!c1.isEmpty()) sb.append(sb.length() > 0 ? " • " : "").append(c1);
-                    }
-                    if (sb.length() > 0) ac.addView(tv(sb.toString(), 12, DIM, false));
-                }
-                ar.addView(ac, new LinearLayout.LayoutParams(0, -2, 1));
-                k.addView(ar, lp(-1, -2, 16));
-            }
-            final LinearLayout box = col();
-            box.setVisibility(View.GONE);
-            final Icon chev = new Icon(this, Icon.DOWN, DIM);
-            LinearLayout hd = row();
-            hd.setGravity(Gravity.CENTER_VERTICAL);
-            hd.setPadding(0, dp(6), 0, dp(6));
-            hd.addView(new Icon(this, Icon.LIST, DIM), new LinearLayout.LayoutParams(dp(22), dp(22)));
-            TextView ht = tv("Fatura detayı", 16, FG, true);
-            ht.setPadding(dp(10), 0, 0, 0);
-            hd.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
-            hd.addView(chev, new LinearLayout.LayoutParams(dp(22), dp(22)));
-            final boolean[] loaded = {false};
-            hd.setOnClickListener(v -> {
-                boolean open = box.getVisibility() == View.VISIBLE;
-                box.setVisibility(open ? View.GONE : View.VISIBLE);
-                chev.animate().rotation(open ? 0 : 180).setDuration(180).start();
-                if (!open && !loaded[0]) { loaded[0] = true; invoiceDetail(box); }
-            });
-            k.addView(hd, lp(-1, -2, 14));
-            k.addView(box);
+            LinearLayout top = row();
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout lc = col();
+            lc.addView(title(Icon.TL, "Güncel Fatura" + (mn.isEmpty() ? "" : "  •  " + mn)));
+            lc.addView(tv(money(d.optString("amount")), 32, FG, true), lp(-2, -2, 6));
+            top.addView(lc, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout rc = col();
+            rc.setGravity(Gravity.END);
+            if (!co.isEmpty()) rc.addView(tv("Kesim " + co, 13, DIM, false));
+            if (g >= 0) rc.addView(tv(g + " gün kaldı", 13, DIM, false), lp(-2, -2, 2));
+            top.addView(rc);
+            Icon ch = new Icon(this, Icon.DOWN, DIM);
+            ch.setRotation(-90);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            cp.leftMargin = dp(6);
+            top.addView(ch, cp);
+            k.addView(top);
+            k.setOnClickListener(v -> billPage());
         } else {
             k.addView(title(Icon.TL, "Bakiye"));
-            k.addView(tv(money(d.optString("_bal")), 36, FG, true), lp(-2, -2, 8));
+            k.addView(tv(money(d.optString("_bal")), 32, FG, true), lp(-2, -2, 6));
         }
         appear(k, body.getChildCount());
         body.addView(k);

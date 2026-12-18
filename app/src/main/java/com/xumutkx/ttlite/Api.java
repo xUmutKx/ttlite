@@ -283,16 +283,8 @@ final class Api {
     /** Otomatik ödeme talimatı (postpaidOrderList). */
     JSONObject autopay() throws Exception { return moim("GET", "pgw/paymentOrder", null); }
 
-    /** Fatura kalemleri (invoiceDetailList); dönem biçimi bilinmediği için sırayla denenir. */
-    JSONObject invoice() throws Exception {
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMM", java.util.Locale.US);
-        String cur = f.format(c.getTime());
-        c.add(java.util.Calendar.MONTH, -1);
-        String prev = f.format(c.getTime());
-        c.add(java.util.Calendar.MONTH, 2);
-        String next = f.format(c.getTime());
-        String[] periods = {null, cur, prev, next};
+    /** Fatura kalemleri (invoiceDetailList); verilen dönemler sırayla denenir (null = dönem yok). */
+    JSONObject invoice(String... periods) throws Exception {
         Err last = null;
         for (String per : periods) {
             for (String pg : new String[]{"0", "1"}) {
@@ -304,7 +296,7 @@ final class Api {
             }
         }
         if (last != null) throw last;
-        throw new Err("Fatura kalemi bulunamadı", 0);
+        throw new Err("Bu dönem için fatura kalemi bulunamadı", 0);
     }
 
     JSONObject campaigns() throws Exception { return moim("GET", "cbox/getCampaigns", null); }
