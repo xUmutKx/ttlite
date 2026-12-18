@@ -165,6 +165,45 @@ final class Api {
         s.put("at", t.optString("accessToken"));
         s.put("rt", t.optString("refreshToken"));
         s.put("msisdn", msisdn);
+        try { moimLogin(); }
+        catch (Err e) { s.logout(); throw new Err("Veri oturumu açılamadı: " + e.getMessage(), e.code); }
+    }
+
+    /** Orijinal uygulama gibi: OIM token'ı ile MOIM auth/login (veri sunucusunda oturum açar). */
+    void moimLogin() throws Exception {
+        JSONObject b = new JSONObject();
+        b.put("msisdn", s.get("msisdn"));
+        b.put("deviceId", s.deviceId());
+        b.put("firebaseToken", "");
+        b.put("isRemember", true);
+        Resp r = moimCall("POST", "auth/login", b);
+        JSONObject j = obj(r.text);
+        JSONObject res = j.optJSONObject("result");
+        String st = res == null ? "" : res.optString("status", "");
+        if (r.code < 200 || r.code >= 300 || (!st.isEmpty() && !"SUCCESS".equals(st)))
+            throw new Err(bodyMsg(j, "Oturum reddedildi") + "\nHTTP " + r.code + " auth/login\n" + snip(r.text), r.code == 200 ? 0 : r.code);
+        JSONObject bd = j.optJSONObject("body");
+        JSONObject d = bd == null ? null : bd.optJSONObject("data");
+        if (d != null) {
+            s.put("ut", d.optString("userToken"));
+            JSONObject pi = d.optJSONObject("personalInfoBean");
+            if (pi != null) {
+                String n = (pi.optString("name", pi.optString("firstName", "")) + " " + pi.optString("surname", pi.optString("lastName", ""))).replace("null", "").trim();
+                if (!n.isEmpty()) s.put("name", n);
+            }
+        }
+    }
+
+    private static String bodyMsg(JSONObject j, String def) {
+        JSONObject bd = j.optJSONObject("body");
+        String m = "";
+        if (bd != null) {
+            JSONObject ex = bd.optJSONObject("external");
+            if (ex != null) m = ex.optString("errorMessage", "");
+            if (m.isEmpty()) { JSONObject in = bd.optJSONObject("internal"); if (in != null) m = in.optString("errorMessage", ""); }
+            if (m.isEmpty()) { JSONArray ms = bd.optJSONArray("messages"); if (ms != null && ms.length() > 0) m = ms.optString(0); }
+        }
+        return m.isEmpty() || m.equals("null") ? def : m;
     }
 
     /** {captchaContext, base64 görsel} */
@@ -211,22 +250,17 @@ final class Api {
     private JSONObject moim(String method, String path, JSONObject body) throws Exception {
         for (int attempt = 0; ; attempt++) {
             Resp r = moimCall(method, path, body);
-            if ((r.code == 401 || r.code == 403) && attempt == 0 && refresh()) continue;
+            if ((r.code == 401 || r.code == 403) && attempt == 0) {
+                refresh();
+                try { moimLogin(); continue; } catch (Exception ignored) { }
+            }
             if (r.code == 401 || r.code == 403) throw new Err("Oturum süresi doldu\nHTTP " + r.code + " " + path + "\n" + snip(r.text), 401);
             JSONObject j = obj(r.text);
             if (r.code < 200 || r.code >= 300) throw new Err("Sunucu hatası\nHTTP " + r.code + " " + path + "\n" + snip(r.text), r.code);
             JSONObject res = j.optJSONObject("result");
             JSONObject bd = j.optJSONObject("body");
-            if (res != null && !"SUCCESS".equals(res.optString("status", "SUCCESS"))) {
-                String m = "";
-                if (bd != null) {
-                    JSONObject ex = bd.optJSONObject("external");
-                    if (ex != null) m = ex.optString("errorMessage", "");
-                    if (m.isEmpty()) { JSONObject in = bd.optJSONObject("internal"); if (in != null) m = in.optString("errorMessage", ""); }
-                    if (m.isEmpty()) { JSONArray ms = bd.optJSONArray("messages"); if (ms != null && ms.length() > 0) m = ms.optString(0); }
-                }
-                throw new Err((m.isEmpty() ? "İstek reddedildi" : m) + "\n" + path, 200);
-            }
+            if (res != null && !"SUCCESS".equals(res.optString("status", "SUCCESS")))
+                throw new Err(bodyMsg(j, "İstek reddedildi") + "\n" + path, 200);
             JSONObject d = bd == null ? null : bd.optJSONObject("data");
             return d != null ? d : new JSONObject();
         }
@@ -236,13 +270,15 @@ final class Api {
     JSONObject usage() throws Exception {
         try {
             JSONObject d = moim("GET", "dashboard/getpostpaid", null);
-            if (d.has("data") || d.has("amount")) { d.put("_t", "post"); return d; }
+            if (d.has("data") || d.has("amount") || d.has("result")) { d.put("_t", "post"); return d; }
         } catch (Err e) { if (e.code == 401) throw e; }
         JSONObject d = moim("GET", "dashboard/getprepaid", null);
         d.put("_t", "pre");
         try { d.put("_bal", moim("GET", "users/balanceUsage", null).optString("moneyCredit", "")); } catch (Err e) { if (e.code == 401) throw e; }
         return d;
     }
+
+    JSONObject commitment() throws Exception { return moim("GET", "dashboard/getCommitmentForDashboard", null); }
 
     JSONObject campaigns() throws Exception { return moim("GET", "cbox/getCampaigns", null); }
 
